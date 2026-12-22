@@ -31,6 +31,7 @@ const GAME_STATES = Object.freeze({
   TITLE: "TITLE",
   PLAYING: "PLAYING",
   PAUSED: "PAUSED",
+  LEVEL_COMPLETE: "LEVEL_COMPLETE",
   GAME_OVER: "GAME_OVER",
 });
 
@@ -56,17 +57,21 @@ const state = {
 const LEVELS = Object.freeze([
   {
     id: 1,
-    name: "CAVERN 1: AMETHYST DEPTHS",
+    name: "LEVEL 1: CRYSTAL APPRENTICE",
+    objective: "CLICK BUMPERS TO ROTATE  |  ROUTE VAPOR TO BOTH ALEMBICS",
     accentColor: "#c084fc",
     ambientAlpha: 0.14,
     speedMultiplier: 1.0,
+    hasHazards: false,
   },
   {
     id: 2,
-    name: "CAVERN 2: CYAN RESONANCE",
+    name: "LEVEL 2: CYAN RESONANCE",
+    objective: "ROUTE VAPOR THROUGH ALL THREE ALEMBICS",
     accentColor: "#22d3ee",
     ambientAlpha: 0.18,
     speedMultiplier: 1.15,
+    hasHazards: true,
   },
 ]);
 
@@ -155,6 +160,10 @@ function initInput(canvas) {
   canvas.addEventListener("pointerdown", (event) => {
     updatePointerPosition(canvas, event);
     input.pointer.isDown = true;
+
+    if (state.current === GAME_STATES.PLAYING) {
+      rotateBumperAtPoint(input.pointer.x, input.pointer.y);
+    }
   });
 
   window.addEventListener("pointerup", () => {
@@ -796,6 +805,27 @@ function resolveBumperCollisions() {
   }
 }
 
+function rotateBumperAtPoint(px, py) {
+  for (const b of bumperSystem.bumpers) {
+    const cos = Math.cos(-b.angle);
+    const sin = Math.sin(-b.angle);
+    const dx = px - b.x;
+    const dy = py - b.y;
+    const localX = dx * cos - dy * sin;
+    const localY = dx * sin + dy * cos;
+
+    if (
+      Math.abs(localX) <= b.length * 0.5 + 10 &&
+      Math.abs(localY) <= b.thickness * 0.5 + 14
+    ) {
+      b.angle += 0.28;
+      b.hitFlash = 0.7;
+      spawnImpactSparks(b.x, b.y, b.palette.edge);
+      break;
+    }
+  }
+}
+
 function updateBumperSystem(dt) {
   for (const b of bumperSystem.bumpers) {
     if (b.hitFlash > 0) {
@@ -997,6 +1027,9 @@ function updateAlembicSystem(dt) {
           alembicSystem.levelComplete = alembicSystem.nodes.every(
             (n) => n.state === NODE_STATES.COMPLETE
           );
+          if (alembicSystem.levelComplete) {
+            handleLevelComplete();
+          }
         }
         break;
       }
@@ -1365,11 +1398,11 @@ function renderFoundationOverlay(ctx) {
 
   const activeLevel = LEVELS.find((lvl) => lvl.id === state.selectedLevel) || LEVELS[0];
   ctx.fillStyle = CONFIG.COLORS.MUTED;
-  ctx.font = "15px monospace";
+  ctx.font = "13px monospace";
   ctx.fillText(
-    `${activeLevel.name}  |  STATE: ${state.current}  |  SOUND: ${state.soundEnabled ? "ON" : "OFF"}  |  FPS: ${state.fps}`,
+    `${activeLevel.objective}  |  SCORE: ${flaskSystem.totalScore}  |  FPS: ${state.fps}`,
     CONFIG.WIDTH / 2,
-    CONFIG.HEIGHT - 28
+    CONFIG.HEIGHT - 24
   );
 
   ctx.restore();
@@ -1398,6 +1431,7 @@ function setGameState(nextState) {
   state.current = nextState;
   const menuOverlay = document.getElementById("menu-overlay");
   const hudOverlay = document.getElementById("hud-overlay");
+  const completeOverlay = document.getElementById("level-complete-overlay");
 
   const isTitle = nextState === GAME_STATES.TITLE;
   if (menuOverlay) {
@@ -1406,9 +1440,36 @@ function setGameState(nextState) {
   if (hudOverlay) {
     hudOverlay.classList.toggle("active", nextState === GAME_STATES.PLAYING);
   }
+  if (completeOverlay) {
+    completeOverlay.classList.toggle("active", nextState === GAME_STATES.LEVEL_COMPLETE);
+  }
   if (isTitle) {
     setMenuView("main");
   }
+}
+
+function handleLevelComplete() {
+  const flasks = flaskSystem.flasks;
+  const avgPurity = flasks.length
+    ? Math.round(flasks.reduce((sum, f) => sum + f.purityAvg, 0) / flasks.length)
+    : 0;
+
+  const completeTitle = document.getElementById("complete-title");
+  const completeStats = document.getElementById("complete-stats");
+  const btnNext = document.getElementById("btn-next-level");
+
+  if (completeTitle && state.activeLevelConfig) {
+    completeTitle.textContent = `${state.activeLevelConfig.name} COMPLETE`;
+  }
+  if (completeStats) {
+    completeStats.textContent = `SCORE: ${flaskSystem.totalScore}  |  AVG PURITY: ${avgPurity}%`;
+  }
+  if (btnNext) {
+    const hasNext = LEVELS.some((lvl) => lvl.id === state.selectedLevel + 1);
+    btnNext.style.display = hasNext ? "block" : "none";
+  }
+
+  setGameState(GAME_STATES.LEVEL_COMPLETE);
 }
 
 function loadLevel(levelId) {
@@ -1448,6 +1509,9 @@ function initMenu() {
   const btnSettings = document.getElementById("btn-settings");
   const btnSound = document.getElementById("btn-sound-toggle");
   const btnHudMenu = document.getElementById("btn-hud-menu");
+  const btnNextLevel = document.getElementById("btn-next-level");
+  const btnRestartLevel = document.getElementById("btn-restart-level");
+  const btnCompleteMenu = document.getElementById("btn-complete-menu");
   const levelList = document.getElementById("level-list");
 
   if (btnPlay) {
@@ -1467,6 +1531,15 @@ function initMenu() {
   }
   if (btnHudMenu) {
     btnHudMenu.addEventListener("click", () => setGameState(GAME_STATES.TITLE));
+  }
+  if (btnNextLevel) {
+    btnNextLevel.addEventListener("click", () => startGame(state.selectedLevel + 1));
+  }
+  if (btnRestartLevel) {
+    btnRestartLevel.addEventListener("click", () => startGame(state.selectedLevel));
+  }
+  if (btnCompleteMenu) {
+    btnCompleteMenu.addEventListener("click", () => setGameState(GAME_STATES.TITLE));
   }
 
   document.querySelectorAll("[data-back]").forEach((btn) => {

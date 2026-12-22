@@ -62,10 +62,21 @@
 
     <!-- In-Game HUD Overlay -->
     <div id="hud-overlay" class="hud-bar" aria-label="Game HUD">
-      <span id="hud-level-label">CAVERN 1: AMETHYST DEPTHS</span>
+      <span id="hud-level-label">LEVEL 1: CRYSTAL APPRENTICE</span>
       <span id="hud-temp-label" class="temp-safe">TEMP: 20°C [SAFE]</span>
       <button id="btn-hud-menu" class="crystal-btn small" type="button">MENU</button>
     </div>
+
+    <!-- Level Complete Overlay -->
+    <section id="level-complete-overlay" class="overlay" aria-label="Level Complete">
+      <div class="menu-panel card active">
+        <h2 id="complete-title" class="panel-title">LEVEL COMPLETE</h2>
+        <p id="complete-stats" class="howto-list">SCORE: 0 | AVG PURITY: 0%</p>
+        <button id="btn-next-level" class="crystal-btn primary" type="button">NEXT LEVEL</button>
+        <button id="btn-restart-level" class="crystal-btn" type="button">RESTART LEVEL</button>
+        <button id="btn-complete-menu" class="crystal-btn" type="button">MAIN MENU</button>
+      </div>
+    </section>
   </main>
 </body>
 </html>
