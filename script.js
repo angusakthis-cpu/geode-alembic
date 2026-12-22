@@ -665,6 +665,202 @@ function renderVaporSystem(ctx) {
 }
 
 // ============================================================================
+// 4C. ANGLED QUARTZ BUMPER SYSTEM
+// ============================================================================
+const LEVEL_BUMPERS = Object.freeze({
+  1: [
+    { id: "b1-1", x: 430, y: 240, length: 130, thickness: 18, angle: 0.42, palette: "violet" },
+    { id: "b1-2", x: 610, y: 310, length: 140, thickness: 18, angle: -0.48, palette: "cyan" },
+    { id: "b1-3", x: 370, y: 400, length: 135, thickness: 18, angle: 0.36, palette: "purple" },
+    { id: "b1-4", x: 585, y: 470, length: 145, thickness: 18, angle: -0.32, palette: "violet" },
+  ],
+  2: [
+    { id: "b2-1", x: 560, y: 220, length: 125, thickness: 18, angle: -0.52, palette: "cyan" },
+    { id: "b2-2", x: 360, y: 295, length: 135, thickness: 18, angle: 0.46, palette: "emerald" },
+    { id: "b2-3", x: 590, y: 375, length: 130, thickness: 18, angle: -0.38, palette: "violet" },
+    { id: "b2-4", x: 395, y: 455, length: 140, thickness: 18, angle: 0.34, palette: "cyan" },
+    { id: "b2-5", x: 620, y: 505, length: 115, thickness: 18, angle: -0.45, palette: "purple" },
+  ],
+});
+
+const bumperSystem = {
+  bumpers: [],
+  sparks: [],
+};
+
+function createQuartzBumper(cfg) {
+  return {
+    id: cfg.id,
+    x: cfg.x,
+    y: cfg.y,
+    length: cfg.length,
+    thickness: cfg.thickness,
+    angle: cfg.angle,
+    palette: CRYSTAL_PALETTES[cfg.palette] || CRYSTAL_PALETTES.violet,
+    restitution: 0.92,
+    hitFlash: 0,
+  };
+}
+
+function initBumperSystem(levelId) {
+  const layout = LEVEL_BUMPERS[levelId] || LEVEL_BUMPERS[1];
+  bumperSystem.bumpers = layout.map(createQuartzBumper);
+  bumperSystem.sparks = [];
+}
+
+function spawnImpactSparks(x, y, color) {
+  for (let i = 0; i < 6; i += 1) {
+    const a = Math.random() * Math.PI * 2;
+    const speed = 55 + Math.random() * 95;
+    bumperSystem.sparks.push({
+      x,
+      y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      radius: 1.8 + Math.random() * 1.8,
+      life: 0,
+      maxLife: 0.28 + Math.random() * 0.18,
+      color,
+    });
+  }
+}
+
+function resolveBumperCollisions() {
+  for (const p of vaporSystem.particles) {
+    for (const b of bumperSystem.bumpers) {
+      const cos = Math.cos(-b.angle);
+      const sin = Math.sin(-b.angle);
+      const dx = p.x - b.x;
+      const dy = p.y - b.y;
+
+      // Transform particle center into bumper local space
+      const localX = dx * cos - dy * sin;
+      const localY = dx * sin + dy * cos;
+
+      const halfLen = b.length * 0.5;
+      const halfThick = b.thickness * 0.5;
+      const closestX = collision.clamp(localX, -halfLen, halfLen);
+      const closestY = collision.clamp(localY, -halfThick, halfThick);
+
+      const distX = localX - closestX;
+      const distY = localY - closestY;
+      const distSq = distX * distX + distY * distY;
+
+      if (distSq >= p.radius * p.radius) {
+        continue;
+      }
+
+      // Compute local normal and prevent trapping when center is inside rect
+      let lnx = 0;
+      let lny = 0;
+      let overlap = 0;
+
+      if (distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        lnx = distX / dist;
+        lny = distY / dist;
+        overlap = p.radius - dist + 0.5;
+      } else {
+        const penX = halfLen - Math.abs(localX);
+        const penY = halfThick - Math.abs(localY);
+        if (penX < penY) {
+          lnx = localX >= 0 ? 1 : -1;
+          overlap = penX + p.radius + 0.5;
+        } else {
+          lny = localY >= 0 ? 1 : -1;
+          overlap = penY + p.radius + 0.5;
+        }
+      }
+
+      // Rotate normal back to world space
+      const wCos = Math.cos(b.angle);
+      const wSin = Math.sin(b.angle);
+      const wnx = lnx * wCos - lny * wSin;
+      const wny = lnx * wSin + lny * wCos;
+
+      // Push particle out of bumper
+      p.x += wnx * overlap;
+      p.y += wny * overlap;
+
+      // Reflect velocity if moving into the bumper surface
+      const vn = p.vx * wnx + p.vy * wny;
+      if (vn < 0) {
+        p.vx = (p.vx - 2 * vn * wnx) * b.restitution;
+        p.vy = (p.vy - 2 * vn * wny) * b.restitution;
+        p.bounces += 1;
+        p.lastHitId = b.id;
+        b.hitFlash = 1;
+        spawnImpactSparks(p.x - wnx * p.radius, p.y - wny * p.radius, b.palette.edge);
+      }
+    }
+  }
+}
+
+function updateBumperSystem(dt) {
+  for (const b of bumperSystem.bumpers) {
+    if (b.hitFlash > 0) {
+      b.hitFlash = Math.max(0, b.hitFlash - dt * 3.5);
+    }
+  }
+
+  resolveBumperCollisions();
+
+  for (let i = bumperSystem.sparks.length - 1; i >= 0; i -= 1) {
+    const s = bumperSystem.sparks[i];
+    s.life += dt;
+    if (s.life >= s.maxLife) {
+      bumperSystem.sparks.splice(i, 1);
+      continue;
+    }
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+  }
+}
+
+function renderBumperSystem(ctx) {
+  for (const b of bumperSystem.bumpers) {
+    const halfLen = b.length * 0.5;
+    const halfThick = b.thickness * 0.5;
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    // Quartz body
+    const grad = ctx.createLinearGradient(-halfLen, -halfThick, halfLen, halfThick);
+    grad.addColorStop(0, b.palette.base);
+    grad.addColorStop(0.5, b.palette.mid);
+    grad.addColorStop(1, b.palette.base);
+    ctx.fillStyle = grad;
+    ctx.fillRect(-halfLen, -halfThick, b.length, b.thickness);
+
+    // Subtle crystal reflection highlight
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.14 + b.hitFlash * 0.35})`;
+    ctx.fillRect(-halfLen + 4, -halfThick + 2, b.length - 8, halfThick * 0.6);
+
+    // Glowing crystal edge
+    ctx.strokeStyle = b.hitFlash > 0.1 ? "#ffffff" : b.palette.edge;
+    ctx.lineWidth = 1.6 + b.hitFlash * 1.4;
+    ctx.strokeRect(-halfLen, -halfThick, b.length, b.thickness);
+
+    ctx.restore();
+  }
+
+  // Impact sparks
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const s of bumperSystem.sparks) {
+    const alpha = 1 - s.life / s.maxLife;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ============================================================================
 // 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
@@ -682,6 +878,7 @@ function update(dt) {
       break;
     case GAME_STATES.PLAYING:
       updateVaporSystem(dt);
+      updateBumperSystem(dt);
       break;
     case GAME_STATES.PAUSED:
     case GAME_STATES.GAME_OVER:
@@ -758,6 +955,7 @@ function loadLevel(levelId) {
   state.activeLevelConfig = levelConfig;
   state.entities = [];
   initVaporSystem();
+  initBumperSystem(levelConfig.id);
 
   const hudLabel = document.getElementById("hud-level-label");
   if (hudLabel) {
@@ -839,6 +1037,7 @@ function renderGameplayLayer(ctx) {
   ctx.restore();
 
   renderVaporSystem(ctx);
+  renderBumperSystem(ctx);
 }
 
 function render(ctx) {
