@@ -981,6 +981,7 @@ function updateAlembicSystem(dt) {
       if (collision.circleIntersects(p, node)) {
         node.progress = Math.min(node.target, node.progress + 1);
         node.flash = 1;
+        collectElixirForNode(node.id, p);
         spawnImpactSparks(p.x, p.y, node.liquidColor);
         resetVaporParticle(p, false);
 
@@ -1099,6 +1100,148 @@ function renderAlembicSystem(ctx) {
 }
 
 // ============================================================================
+// 4E. FLASK & ELIXIR COLLECTION SYSTEM
+// ============================================================================
+const LEVEL_FLASKS = Object.freeze({
+  1: [
+    { id: "f1-1", nodeId: "n1-1", label: "FLASK I", x: 155, y: 505, capacity: 5, elixirColor: "#22d3ee" },
+    { id: "f1-2", nodeId: "n1-2", label: "FLASK II", x: 855, y: 505, capacity: 5, elixirColor: "#c084fc" },
+  ],
+  2: [
+    { id: "f2-1", nodeId: "n2-1", label: "FLASK I", x: 135, y: 495, capacity: 5, elixirColor: "#22d3ee" },
+    { id: "f2-2", nodeId: "n2-2", label: "FLASK II", x: 500, y: 545, capacity: 5, elixirColor: "#c084fc" },
+    { id: "f2-3", nodeId: "n2-3", label: "FLASK III", x: 870, y: 495, capacity: 5, elixirColor: "#10b981" },
+  ],
+});
+
+const flaskSystem = {
+  flasks: [],
+  totalScore: 0,
+};
+
+function createFlask(cfg) {
+  return {
+    id: cfg.id,
+    nodeId: cfg.nodeId,
+    label: cfg.label,
+    x: cfg.x,
+    y: cfg.y,
+    width: 44,
+    height: 62,
+    capacity: cfg.capacity,
+    amount: 0,
+    displayAmount: 0,
+    puritySum: 0,
+    purityAvg: 0,
+    elixirColor: cfg.elixirColor,
+    flash: 0,
+    isFull: false,
+  };
+}
+
+function initFlaskSystem(levelId) {
+  const layout = LEVEL_FLASKS[levelId] || LEVEL_FLASKS[1];
+  flaskSystem.flasks = layout.map(createFlask);
+  flaskSystem.totalScore = 0;
+}
+
+function collectElixirForNode(nodeId, particle) {
+  const flask = flaskSystem.flasks.find((f) => f.nodeId === nodeId);
+  if (!flask || flask.isFull || flask.amount >= flask.capacity) {
+    return false;
+  }
+
+  const purity = Math.min(100, 65 + particle.bounces * 12);
+  flask.amount += 1;
+  flask.puritySum += purity;
+  flask.purityAvg = Math.round(flask.puritySum / flask.amount);
+  flask.flash = 1;
+  flask.isFull = flask.amount >= flask.capacity;
+
+  flaskSystem.totalScore += Math.round(100 * (purity / 100));
+  spawnImpactSparks(flask.x, flask.y - flask.height * 0.35, flask.elixirColor);
+  return true;
+}
+
+function updateFlaskSystem(dt) {
+  for (const flask of flaskSystem.flasks) {
+    if (flask.flash > 0) {
+      flask.flash = Math.max(0, flask.flash - dt * 3);
+    }
+    flask.displayAmount += (flask.amount - flask.displayAmount) * Math.min(1, dt * 6);
+  }
+}
+
+function renderFlaskSystem(ctx) {
+  for (const flask of flaskSystem.flasks) {
+    const halfW = flask.width * 0.5;
+    const halfH = flask.height * 0.5;
+    const fillRatio = flask.displayAmount / flask.capacity;
+
+    ctx.save();
+
+    // Link line to corresponding alembic node
+    const linkedNode = alembicSystem.nodes.find((n) => n.id === flask.nodeId);
+    if (linkedNode) {
+      ctx.strokeStyle = flask.amount > 0 ? flask.elixirColor : "rgba(148, 163, 184, 0.2)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(linkedNode.x, linkedNode.exitY);
+      ctx.lineTo(flask.x, flask.y - halfH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Transparent glass flask body
+    ctx.fillStyle = "rgba(12, 18, 34, 0.72)";
+    ctx.beginPath();
+    ctx.moveTo(flask.x - 10, flask.y - halfH);
+    ctx.lineTo(flask.x + 10, flask.y - halfH);
+    ctx.lineTo(flask.x + 10, flask.y - halfH + 14);
+    ctx.lineTo(flask.x + halfW, flask.y + halfH - 8);
+    ctx.lineTo(flask.x + halfW - 6, flask.y + halfH);
+    ctx.lineTo(flask.x - halfW + 6, flask.y + halfH);
+    ctx.lineTo(flask.x - halfW, flask.y + halfH - 8);
+    ctx.lineTo(flask.x - 10, flask.y - halfH + 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Animated elixir liquid clipped inside flask
+    if (fillRatio > 0.01) {
+      ctx.save();
+      ctx.clip();
+      const liquidH = (flask.height - 14) * fillRatio;
+      const liquidTop = flask.y + halfH - liquidH;
+      ctx.fillStyle = flask.elixirColor;
+      ctx.globalAlpha = flask.isFull ? 0.88 : 0.7;
+      ctx.fillRect(flask.x - halfW, liquidTop, flask.width, liquidH + 2);
+      ctx.restore();
+    }
+
+    // Crystal-inspired flask border
+    ctx.strokeStyle = flask.flash > 0.1 ? "#ffffff" : flask.elixirColor;
+    ctx.lineWidth = 1.6 + flask.flash * 1.5;
+    ctx.stroke();
+
+    // Labels: Flask name, capacity, purity
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText(
+      flask.isFull ? `${flask.label} [FULL]` : `${flask.label} ${flask.amount}/${flask.capacity}`,
+      flask.x,
+      flask.y + halfH + 13
+    );
+    ctx.fillStyle = "#a5f3fc";
+    ctx.font = "9px monospace";
+    ctx.fillText(`PURITY: ${flask.purityAvg}%`, flask.x, flask.y + halfH + 24);
+
+    ctx.restore();
+  }
+}
+
+// ============================================================================
 // 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
@@ -1118,6 +1261,7 @@ function update(dt) {
       updateVaporSystem(dt);
       updateBumperSystem(dt);
       updateAlembicSystem(dt);
+      updateFlaskSystem(dt);
       break;
     case GAME_STATES.PAUSED:
     case GAME_STATES.GAME_OVER:
@@ -1196,6 +1340,7 @@ function loadLevel(levelId) {
   initVaporSystem();
   initBumperSystem(levelConfig.id);
   initAlembicSystem(levelConfig.id);
+  initFlaskSystem(levelConfig.id);
 
   const hudLabel = document.getElementById("hud-level-label");
   if (hudLabel) {
@@ -1279,6 +1424,7 @@ function renderGameplayLayer(ctx) {
   renderVaporSystem(ctx);
   renderBumperSystem(ctx);
   renderAlembicSystem(ctx);
+  renderFlaskSystem(ctx);
 }
 
 function render(ctx) {
