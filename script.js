@@ -507,6 +507,164 @@ function renderEnvironmentForeground(ctx) {
 }
 
 // ============================================================================
+// 4B. DYNAMIC VAPOR PARTICLE SYSTEM
+// ============================================================================
+const VAPOR_PALETTE = Object.freeze([
+  "#22d3ee", // Cyan
+  "#c084fc", // Violet
+  "#e9d5ff", // Pale purple
+]);
+
+const vaporSystem = {
+  emitter: { x: 500, y: 105, spreadX: 36 },
+  bounds: { minX: 24, maxX: 976, minY: 52, maxY: 576 },
+  gravity: 220,
+  poolSize: 28,
+  particles: [],
+};
+
+function createVaporParticle() {
+  return {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    ax: 0,
+    ay: 0,
+    radius: 6,
+    alpha: 0.8,
+    color: VAPOR_PALETTE[0],
+    life: 0,
+    maxLife: 3,
+    trail: [],
+    maxTrail: 7,
+    bounces: 0,
+    lastHitId: null,
+  };
+}
+
+function resetVaporParticle(p, staggerLife = false) {
+  const { emitter } = vaporSystem;
+  const speedMult = state.activeLevelConfig ? state.activeLevelConfig.speedMultiplier : 1;
+
+  p.x = emitter.x + (Math.random() - 0.5) * emitter.spreadX;
+  p.y = emitter.y + (Math.random() - 0.5) * 10;
+  p.vx = (Math.random() - 0.5) * 110 * speedMult;
+  p.vy = (25 + Math.random() * 55) * speedMult;
+  p.ax = 0;
+  p.ay = vaporSystem.gravity;
+  p.radius = 4.5 + Math.random() * 4.5;
+  p.alpha = 0.55 + Math.random() * 0.35;
+  p.color = VAPOR_PALETTE[Math.floor(Math.random() * VAPOR_PALETTE.length)];
+  p.maxLife = 2.6 + Math.random() * 1.6;
+  p.life = staggerLife ? Math.random() * p.maxLife : 0;
+  p.trail.length = 0;
+  p.bounces = 0;
+  p.lastHitId = null;
+}
+
+function initVaporSystem() {
+  vaporSystem.particles = Array.from({ length: vaporSystem.poolSize }, () => {
+    const p = createVaporParticle();
+    resetVaporParticle(p, true);
+    return p;
+  });
+}
+
+function updateVaporSystem(dt) {
+  const { bounds } = vaporSystem;
+
+  for (const p of vaporSystem.particles) {
+    p.life += dt;
+    if (p.life >= p.maxLife) {
+      resetVaporParticle(p, false);
+      continue;
+    }
+
+    p.trail.push({ x: p.x, y: p.y });
+    if (p.trail.length > p.maxTrail) {
+      p.trail.shift();
+    }
+
+    p.vx += p.ax * dt;
+    p.vy += p.ay * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Keep within horizontal gameplay boundaries
+    if (p.x - p.radius < bounds.minX) {
+      p.x = bounds.minX + p.radius;
+      p.vx = Math.abs(p.vx) * 0.85;
+    } else if (p.x + p.radius > bounds.maxX) {
+      p.x = bounds.maxX - p.radius;
+      p.vx = -Math.abs(p.vx) * 0.85;
+    }
+
+    // Respawn when reaching bottom boundary
+    if (p.y - p.radius > bounds.maxY) {
+      resetVaporParticle(p, false);
+    }
+  }
+}
+
+function renderVaporSystem(ctx) {
+  const { emitter } = vaporSystem;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+
+  // Designated Alembic Vapor Source glow
+  if (environment.glowSprite) {
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(environment.glowSprite, emitter.x - 32, emitter.y - 32, 64, 64);
+  }
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = "#a5f3fc";
+  ctx.beginPath();
+  ctx.arc(emitter.x, emitter.y, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Render vapor particles and trails
+  for (const p of vaporSystem.particles) {
+    const lifeRatio = 1 - p.life / p.maxLife;
+    const currentAlpha = p.alpha * lifeRatio;
+
+    // Smooth vapor trail
+    for (let i = 0; i < p.trail.length; i += 1) {
+      const t = p.trail[i];
+      const trailRatio = (i + 1) / p.trail.length;
+      ctx.globalAlpha = currentAlpha * trailRatio * 0.35;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, p.radius * trailRatio * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft outer glow via pre-rendered sprite
+    if (environment.glowSprite) {
+      const glowSize = p.radius * 4.2;
+      ctx.globalAlpha = currentAlpha * 0.6;
+      ctx.drawImage(
+        environment.glowSprite,
+        p.x - glowSize / 2,
+        p.y - glowSize / 2,
+        glowSize,
+        glowSize
+      );
+    }
+
+    // Core vapor orb
+    ctx.globalAlpha = currentAlpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
 // 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
@@ -521,7 +679,10 @@ function update(dt) {
       state.current = GAME_STATES.TITLE;
       break;
     case GAME_STATES.TITLE:
+      break;
     case GAME_STATES.PLAYING:
+      updateVaporSystem(dt);
+      break;
     case GAME_STATES.PAUSED:
     case GAME_STATES.GAME_OVER:
     default:
@@ -596,6 +757,7 @@ function loadLevel(levelId) {
   state.selectedLevel = levelConfig.id;
   state.activeLevelConfig = levelConfig;
   state.entities = [];
+  initVaporSystem();
 
   const hudLabel = document.getElementById("hud-level-label");
   if (hudLabel) {
@@ -675,6 +837,8 @@ function renderGameplayLayer(ctx) {
   ctx.lineWidth = 2;
   ctx.strokeRect(18, 48, CONFIG.WIDTH - 36, CONFIG.HEIGHT - 66);
   ctx.restore();
+
+  renderVaporSystem(ctx);
 }
 
 function render(ctx) {
