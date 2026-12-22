@@ -861,6 +861,244 @@ function renderBumperSystem(ctx) {
 }
 
 // ============================================================================
+// 4D. ALEMBIC CONDENSATION NODE SYSTEM
+// ============================================================================
+const NODE_STATES = Object.freeze({
+  LOCKED: "LOCKED",
+  ACTIVE: "ACTIVE",
+  COMPLETE: "COMPLETE",
+});
+
+const LEVEL_NODES = Object.freeze({
+  1: [
+    {
+      id: "n1-1",
+      label: "ALEMBIC I",
+      x: 265,
+      y: 465,
+      radius: 34,
+      target: 5,
+      liquidColor: "#22d3ee",
+      initialState: NODE_STATES.ACTIVE,
+      nextNodeId: "n1-2",
+    },
+    {
+      id: "n1-2",
+      label: "ALEMBIC II",
+      x: 745,
+      y: 505,
+      radius: 34,
+      target: 5,
+      liquidColor: "#c084fc",
+      initialState: NODE_STATES.LOCKED,
+      nextNodeId: null,
+    },
+  ],
+  2: [
+    {
+      id: "n2-1",
+      label: "ALEMBIC I",
+      x: 230,
+      y: 360,
+      radius: 32,
+      target: 5,
+      liquidColor: "#22d3ee",
+      initialState: NODE_STATES.ACTIVE,
+      nextNodeId: "n2-2",
+    },
+    {
+      id: "n2-2",
+      label: "ALEMBIC II",
+      x: 500,
+      y: 485,
+      radius: 32,
+      target: 5,
+      liquidColor: "#c084fc",
+      initialState: NODE_STATES.LOCKED,
+      nextNodeId: "n2-3",
+    },
+    {
+      id: "n2-3",
+      label: "ALEMBIC III",
+      x: 785,
+      y: 390,
+      radius: 32,
+      target: 5,
+      liquidColor: "#10b981",
+      initialState: NODE_STATES.LOCKED,
+      nextNodeId: null,
+    },
+  ],
+});
+
+const alembicSystem = {
+  nodes: [],
+  levelComplete: false,
+};
+
+function createAlembicNode(cfg) {
+  return {
+    id: cfg.id,
+    label: cfg.label,
+    x: cfg.x,
+    y: cfg.y,
+    radius: cfg.radius,
+    target: cfg.target,
+    progress: 0,
+    liquidColor: cfg.liquidColor,
+    state: cfg.initialState,
+    nextNodeId: cfg.nextNodeId,
+    flash: 0,
+    entryY: cfg.y - cfg.radius - 6,
+    exitY: cfg.y + cfg.radius + 6,
+  };
+}
+
+function initAlembicSystem(levelId) {
+  const layout = LEVEL_NODES[levelId] || LEVEL_NODES[1];
+  alembicSystem.nodes = layout.map(createAlembicNode);
+  alembicSystem.levelComplete = false;
+}
+
+function updateAlembicSystem(dt) {
+  for (const node of alembicSystem.nodes) {
+    if (node.flash > 0) {
+      node.flash = Math.max(0, node.flash - dt * 3);
+    }
+  }
+
+  for (const p of vaporSystem.particles) {
+    // Only indirect rebounds (bounces > 0) can condense into an active alembic
+    if (p.bounces <= 0) {
+      continue;
+    }
+
+    for (const node of alembicSystem.nodes) {
+      if (node.state !== NODE_STATES.ACTIVE) {
+        continue;
+      }
+
+      if (collision.circleIntersects(p, node)) {
+        node.progress = Math.min(node.target, node.progress + 1);
+        node.flash = 1;
+        spawnImpactSparks(p.x, p.y, node.liquidColor);
+        resetVaporParticle(p, false);
+
+        if (node.progress >= node.target) {
+          node.state = NODE_STATES.COMPLETE;
+          if (node.nextNodeId) {
+            const nextNode = alembicSystem.nodes.find((n) => n.id === node.nextNodeId);
+            if (nextNode && nextNode.state === NODE_STATES.LOCKED) {
+              nextNode.state = NODE_STATES.ACTIVE;
+              nextNode.flash = 1;
+            }
+          }
+          alembicSystem.levelComplete = alembicSystem.nodes.every(
+            (n) => n.state === NODE_STATES.COMPLETE
+          );
+        }
+        break;
+      }
+    }
+  }
+}
+
+function renderAlembicSystem(ctx) {
+  // Draw connection conduits between sequential nodes
+  ctx.save();
+  for (const node of alembicSystem.nodes) {
+    if (!node.nextNodeId) {
+      continue;
+    }
+    const nextNode = alembicSystem.nodes.find((n) => n.id === node.nextNodeId);
+    if (!nextNode) {
+      continue;
+    }
+    ctx.strokeStyle =
+      node.state === NODE_STATES.COMPLETE ? "#22d3ee" : "rgba(148, 163, 184, 0.25)";
+    ctx.lineWidth = node.state === NODE_STATES.COMPLETE ? 2.5 : 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(node.x, node.y);
+    ctx.lineTo(nextNode.x, nextNode.y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Draw each glass alembic chamber
+  for (const node of alembicSystem.nodes) {
+    const fillRatio = node.progress / node.target;
+    const isLocked = node.state === NODE_STATES.LOCKED;
+    const isComplete = node.state === NODE_STATES.COMPLETE;
+
+    ctx.save();
+
+    // Chamber glass backdrop
+    ctx.fillStyle = "rgba(10, 14, 26, 0.78)";
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Liquid level clipped inside the glass chamber
+    if (fillRatio > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius - 3, 0, Math.PI * 2);
+      ctx.clip();
+
+      const liquidHeight = (node.radius * 2 - 6) * fillRatio;
+      const liquidTop = node.y + node.radius - 3 - liquidHeight;
+      ctx.fillStyle = node.liquidColor;
+      ctx.globalAlpha = isComplete ? 0.85 : 0.65;
+      ctx.fillRect(
+        node.x - node.radius,
+        liquidTop,
+        node.radius * 2,
+        liquidHeight + 4
+      );
+      ctx.restore();
+    }
+
+    // Entry & exit port markers
+    ctx.fillStyle = isLocked ? "#475569" : "#a5f3fc";
+    ctx.beginPath();
+    ctx.arc(node.x, node.entryY, 4, 0, Math.PI * 2);
+    ctx.arc(node.x, node.exitY, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crystal-inspired outer border
+    ctx.strokeStyle = isComplete
+      ? "#34d399"
+      : isLocked
+      ? "rgba(148, 163, 184, 0.35)"
+      : node.flash > 0.1
+      ? "#ffffff"
+      : node.liquidColor;
+    ctx.lineWidth = 2 + node.flash * 2;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Label & activation state text
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "bold 11px monospace";
+    ctx.fillText(node.label, node.x, node.y - 6);
+    ctx.fillStyle = isComplete ? "#34d399" : isLocked ? "#64748b" : "#a5f3fc";
+    ctx.font = "10px monospace";
+    ctx.fillText(
+      isComplete ? "COMPLETE" : `${node.state} ${node.progress}/${node.target}`,
+      node.x,
+      node.y + 10
+    );
+
+    ctx.restore();
+  }
+}
+
+// ============================================================================
 // 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
@@ -879,6 +1117,7 @@ function update(dt) {
     case GAME_STATES.PLAYING:
       updateVaporSystem(dt);
       updateBumperSystem(dt);
+      updateAlembicSystem(dt);
       break;
     case GAME_STATES.PAUSED:
     case GAME_STATES.GAME_OVER:
@@ -956,6 +1195,7 @@ function loadLevel(levelId) {
   state.entities = [];
   initVaporSystem();
   initBumperSystem(levelConfig.id);
+  initAlembicSystem(levelConfig.id);
 
   const hudLabel = document.getElementById("hud-level-label");
   if (hudLabel) {
@@ -1038,6 +1278,7 @@ function renderGameplayLayer(ctx) {
 
   renderVaporSystem(ctx);
   renderBumperSystem(ctx);
+  renderAlembicSystem(ctx);
 }
 
 function render(ctx) {
