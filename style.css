@@ -211,6 +211,29 @@ body {
   text-shadow: 0 0 8px rgba(6, 182, 212, 0.6);
 }
 
+#hud-temp-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 0.25rem 0.65rem;
+  border-radius: 4px;
+  background: rgba(10, 14, 26, 0.75);
+  border: 1px solid currentColor;
+  transition: color 0.2s ease;
+}
+
+#hud-temp-label.temp-safe {
+  color: #22d3ee;
+}
+
+#hud-temp-label.temp-warning {
+  color: #f59e0b;
+}
+
+#hud-temp-label.temp-critical {
+  color: #ef4444;
+}
+
 @keyframes panelFadeIn {
   from {
     opacity: 0;

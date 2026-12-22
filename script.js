@@ -1119,6 +1119,14 @@ const flaskSystem = {
   totalScore: 0,
 };
 
+const TEMP_THRESHOLDS = Object.freeze({
+  MIN: 20,
+  WARNING: 60,
+  CRITICAL: 85,
+  RECOVERY: 55,
+  MAX: 100,
+});
+
 function createFlask(cfg) {
   return {
     id: cfg.id,
@@ -1136,6 +1144,9 @@ function createFlask(cfg) {
     elixirColor: cfg.elixirColor,
     flash: 0,
     isFull: false,
+    temperature: TEMP_THRESHOLDS.MIN,
+    tempState: "SAFE",
+    overheated: false,
   };
 }
 
@@ -1145,13 +1156,49 @@ function initFlaskSystem(levelId) {
   flaskSystem.totalScore = 0;
 }
 
+function getTempState(temp) {
+  if (temp >= TEMP_THRESHOLDS.CRITICAL) {
+    return "CRITICAL";
+  }
+  if (temp >= TEMP_THRESHOLDS.WARNING) {
+    return "WARNING";
+  }
+  return "SAFE";
+}
+
+function getTempColor(tempState) {
+  if (tempState === "CRITICAL") {
+    return "#ef4444";
+  }
+  if (tempState === "WARNING") {
+    return "#f59e0b";
+  }
+  return "#22d3ee";
+}
+
 function collectElixirForNode(nodeId, particle) {
   const flask = flaskSystem.flasks.find((f) => f.nodeId === nodeId);
   if (!flask || flask.isFull || flask.amount >= flask.capacity) {
     return false;
   }
 
-  const purity = Math.min(100, 65 + particle.bounces * 12);
+  // Prevent collection when overheated
+  if (flask.overheated) {
+    flask.flash = 0.8;
+    spawnImpactSparks(flask.x, flask.y - flask.height * 0.4, "#ef4444");
+    return false;
+  }
+
+  // Increase temperature on condensation
+  flask.temperature = Math.min(TEMP_THRESHOLDS.MAX, flask.temperature + 22);
+  flask.tempState = getTempState(flask.temperature);
+  if (flask.temperature >= TEMP_THRESHOLDS.CRITICAL) {
+    flask.overheated = true;
+  }
+
+  const tempPenalty = flask.tempState === "WARNING" ? 10 : flask.tempState === "CRITICAL" ? 20 : 0;
+  const purity = Math.max(40, Math.min(100, 65 + particle.bounces * 12 - tempPenalty));
+
   flask.amount += 1;
   flask.puritySum += purity;
   flask.purityAvg = Math.round(flask.puritySum / flask.amount);
@@ -1164,11 +1211,32 @@ function collectElixirForNode(nodeId, particle) {
 }
 
 function updateFlaskSystem(dt) {
+  let peakFlask = flaskSystem.flasks[0] || null;
+
   for (const flask of flaskSystem.flasks) {
     if (flask.flash > 0) {
       flask.flash = Math.max(0, flask.flash - dt * 3);
     }
     flask.displayAmount += (flask.amount - flask.displayAmount) * Math.min(1, dt * 6);
+
+    // Gradual cooling
+    flask.temperature = Math.max(TEMP_THRESHOLDS.MIN, flask.temperature - dt * 11);
+    if (flask.overheated && flask.temperature <= TEMP_THRESHOLDS.RECOVERY) {
+      flask.overheated = false;
+    }
+    flask.tempState = getTempState(flask.temperature);
+
+    if (peakFlask && flask.temperature > peakFlask.temperature) {
+      peakFlask = flask;
+    }
+  }
+
+  const hudTemp = document.getElementById("hud-temp-label");
+  if (hudTemp && peakFlask) {
+    const rounded = Math.round(peakFlask.temperature);
+    const statusText = peakFlask.overheated ? "OVERHEATED" : peakFlask.tempState;
+    hudTemp.textContent = `TEMP: ${rounded}°C [${statusText}]`;
+    hudTemp.className = `temp-${peakFlask.tempState.toLowerCase()}`;
   }
 }
 
@@ -1224,18 +1292,29 @@ function renderFlaskSystem(ctx) {
     ctx.lineWidth = 1.6 + flask.flash * 1.5;
     ctx.stroke();
 
-    // Labels: Flask name, capacity, purity
+    // Labels: Flask name, capacity, purity, and temperature bar
+    const tempColor = getTempColor(flask.tempState);
+    const tempRatio = (flask.temperature - TEMP_THRESHOLDS.MIN) / (TEMP_THRESHOLDS.MAX - TEMP_THRESHOLDS.MIN);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(flask.x - 20, flask.y + halfH + 3, 40, 4);
+    ctx.fillStyle = tempColor;
+    ctx.fillRect(flask.x - 20, flask.y + halfH + 3, 40 * Math.max(0, Math.min(1, tempRatio)), 4);
+
     ctx.textAlign = "center";
-    ctx.fillStyle = "#e6edf3";
+    ctx.fillStyle = flask.overheated ? "#ef4444" : "#e6edf3";
     ctx.font = "bold 10px monospace";
     ctx.fillText(
-      flask.isFull ? `${flask.label} [FULL]` : `${flask.label} ${flask.amount}/${flask.capacity}`,
+      flask.overheated
+        ? `${flask.label} [HOT!]`
+        : flask.isFull
+        ? `${flask.label} [FULL]`
+        : `${flask.label} ${flask.amount}/${flask.capacity}`,
       flask.x,
-      flask.y + halfH + 13
+      flask.y + halfH + 17
     );
     ctx.fillStyle = "#a5f3fc";
     ctx.font = "9px monospace";
-    ctx.fillText(`PURITY: ${flask.purityAvg}%`, flask.x, flask.y + halfH + 24);
+    ctx.fillText(`PURITY: ${flask.purityAvg}%`, flask.x, flask.y + halfH + 28);
 
     ctx.restore();
   }
