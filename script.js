@@ -1718,14 +1718,23 @@ function loadProgression() {
       return;
     }
     const parsed = JSON.parse(raw);
-    if (typeof parsed.unlockedLevel === "number") {
-      scoreSystem.unlockedLevel = Math.max(1, parsed.unlockedLevel);
+    if (!parsed || typeof parsed !== "object") {
+      return;
+    }
+    if (typeof parsed.unlockedLevel === "number" && parsed.unlockedLevel >= 1) {
+      scoreSystem.unlockedLevel = Math.min(LEVELS.length, Math.floor(parsed.unlockedLevel));
     }
     if (parsed.levelScores && typeof parsed.levelScores === "object") {
       scoreSystem.levelScores = { ...scoreSystem.levelScores, ...parsed.levelScores };
     }
+    if (typeof parsed.soundEnabled === "boolean") {
+      state.soundEnabled = parsed.soundEnabled;
+    }
+    if (typeof parsed.volume === "number" && !Number.isNaN(parsed.volume)) {
+      audioSystem.volume = collision.clamp(parsed.volume, 0, 1);
+    }
   } catch {
-    // Ignore storage errors in restricted environments
+    // Ignore corrupted storage and fall back to defaults
   }
 }
 
@@ -1736,11 +1745,23 @@ function saveProgression() {
       JSON.stringify({
         unlockedLevel: scoreSystem.unlockedLevel,
         levelScores: scoreSystem.levelScores,
+        soundEnabled: state.soundEnabled,
+        volume: audioSystem.volume,
       })
     );
   } catch {
     // Ignore storage errors
   }
+}
+
+function resetProgression() {
+  if (!window.confirm("Reset all unlocked levels and high scores?")) {
+    return;
+  }
+  scoreSystem.unlockedLevel = 1;
+  scoreSystem.levelScores = { 1: 0, 2: 0 };
+  saveProgression();
+  refreshLevelButtons();
 }
 
 function initScoreForLevel() {
@@ -2112,6 +2133,7 @@ function startGame(levelId) {
 function toggleSound() {
   state.soundEnabled = !state.soundEnabled;
   setMasterVolume(audioSystem.volume);
+  saveProgression();
   const soundBtn = document.getElementById("btn-sound-toggle");
   if (soundBtn) {
     soundBtn.textContent = `SOUND: ${state.soundEnabled ? "ON" : "OFF"}`;
@@ -2149,6 +2171,7 @@ function initMenu() {
   const btnSettings = document.getElementById("btn-settings");
   const btnSound = document.getElementById("btn-sound-toggle");
   const volumeSlider = document.getElementById("volume-slider");
+  const btnResetProgress = document.getElementById("btn-reset-progress");
   const btnHudMenu = document.getElementById("btn-hud-menu");
   const btnNextLevel = document.getElementById("btn-next-level");
   const btnRestartLevel = document.getElementById("btn-restart-level");
@@ -2170,12 +2193,19 @@ function initMenu() {
     btnSettings.addEventListener("click", () => setMenuView("settings"));
   }
   if (btnSound) {
+    btnSound.textContent = `SOUND: ${state.soundEnabled ? "ON" : "OFF"}`;
+    btnSound.setAttribute("aria-pressed", String(state.soundEnabled));
     btnSound.addEventListener("click", toggleSound);
   }
   if (volumeSlider) {
+    volumeSlider.value = String(Math.round(audioSystem.volume * 100));
     volumeSlider.addEventListener("input", (e) => {
       setMasterVolume(Number(e.target.value) / 100);
+      saveProgression();
     });
+  }
+  if (btnResetProgress) {
+    btnResetProgress.addEventListener("click", resetProgression);
   }
   if (btnHudMenu) {
     btnHudMenu.addEventListener("click", () => setGameState(GAME_STATES.TITLE));
