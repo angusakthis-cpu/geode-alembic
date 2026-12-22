@@ -66,8 +66,8 @@ const LEVELS = Object.freeze([
   },
   {
     id: 2,
-    name: "LEVEL 2: CYAN RESONANCE",
-    objective: "ROUTE VAPOR THROUGH ALL THREE ALEMBICS",
+    name: "LEVEL 2: RESONANT GEODE",
+    objective: "ROUTE VAPOR THROUGH 3 ALEMBICS  |  AVOID RESONANT SHARDS",
     accentColor: "#22d3ee",
     ambientAlpha: 0.18,
     speedMultiplier: 1.15,
@@ -1425,6 +1425,8 @@ const LEVEL_HAZARDS = Object.freeze({
 
 const hazardSystem = {
   shards: [],
+  disruptions: 0,
+  maxDisruptions: 12,
 };
 
 function createResonantShard(cfg) {
@@ -1444,6 +1446,7 @@ function initHazardSystem(levelId) {
   const hasHazards = state.activeLevelConfig ? state.activeLevelConfig.hasHazards : false;
   const layout = hasHazards ? LEVEL_HAZARDS[levelId] || [] : [];
   hazardSystem.shards = layout.map(createResonantShard);
+  hazardSystem.disruptions = 0;
 }
 
 function updateHazardSystem(dt) {
@@ -1471,8 +1474,13 @@ function updateHazardSystem(dt) {
       for (const p of vaporSystem.particles) {
         if (collision.circleIntersects(p, shard)) {
           shard.hitFlash = 1;
+          hazardSystem.disruptions += 1;
           spawnImpactSparks(p.x, p.y, "#e879f9");
           resetVaporParticle(p, false);
+          if (hazardSystem.disruptions >= hazardSystem.maxDisruptions) {
+            handleGameOver("VAPOR DESTABILIZED BY RESONANT CRYSTAL SHARDS");
+            return;
+          }
         }
       }
     }
@@ -1620,6 +1628,7 @@ function setGameState(nextState) {
   const menuOverlay = document.getElementById("menu-overlay");
   const hudOverlay = document.getElementById("hud-overlay");
   const completeOverlay = document.getElementById("level-complete-overlay");
+  const gameOverOverlay = document.getElementById("game-over-overlay");
 
   const isTitle = nextState === GAME_STATES.TITLE;
   if (menuOverlay) {
@@ -1631,9 +1640,20 @@ function setGameState(nextState) {
   if (completeOverlay) {
     completeOverlay.classList.toggle("active", nextState === GAME_STATES.LEVEL_COMPLETE);
   }
+  if (gameOverOverlay) {
+    gameOverOverlay.classList.toggle("active", nextState === GAME_STATES.GAME_OVER);
+  }
   if (isTitle) {
     setMenuView("main");
   }
+}
+
+function handleGameOver(reason) {
+  const reasonEl = document.getElementById("gameover-reason");
+  if (reasonEl && reason) {
+    reasonEl.textContent = reason;
+  }
+  setGameState(GAME_STATES.GAME_OVER);
 }
 
 function handleLevelComplete() {
@@ -1701,6 +1721,8 @@ function initMenu() {
   const btnNextLevel = document.getElementById("btn-next-level");
   const btnRestartLevel = document.getElementById("btn-restart-level");
   const btnCompleteMenu = document.getElementById("btn-complete-menu");
+  const btnRetryLevel = document.getElementById("btn-retry-level");
+  const btnGameOverMenu = document.getElementById("btn-gameover-menu");
   const levelList = document.getElementById("level-list");
 
   if (btnPlay) {
@@ -1729,6 +1751,12 @@ function initMenu() {
   }
   if (btnCompleteMenu) {
     btnCompleteMenu.addEventListener("click", () => setGameState(GAME_STATES.TITLE));
+  }
+  if (btnRetryLevel) {
+    btnRetryLevel.addEventListener("click", () => startGame(state.selectedLevel));
+  }
+  if (btnGameOverMenu) {
+    btnGameOverMenu.addEventListener("click", () => setGameState(GAME_STATES.TITLE));
   }
 
   document.querySelectorAll("[data-back]").forEach((btn) => {
