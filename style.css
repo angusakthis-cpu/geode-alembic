@@ -187,15 +187,33 @@ body {
 
 .hud-bar {
   position: absolute;
-  top: 0.75rem;
-  left: 1rem;
-  right: 1rem;
+  top: 0.65rem;
+  left: 0.85rem;
+  right: 0.85rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.45rem;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s ease;
+}
+
+.hud-pill {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.25rem 0.55rem;
+  border-radius: 4px;
+  color: #e6edf3;
+  background: rgba(10, 14, 26, 0.78);
+  border: 1px solid rgba(168, 85, 247, 0.45);
+}
+
+.hazard-pill {
+  color: #f0abfc;
+  border-color: rgba(232, 121, 249, 0.65);
 }
 
 .hud-bar.active {

@@ -1817,6 +1817,7 @@ function update(dt) {
       updateFlaskSystem(dt);
       updateHazardSystem(dt);
       updateScoreSystem(dt);
+      updateHud();
       break;
     case GAME_STATES.PAUSED:
     case GAME_STATES.GAME_OVER:
@@ -1957,6 +1958,38 @@ function handleLevelComplete() {
   }
 
   setGameState(GAME_STATES.LEVEL_COMPLETE);
+}
+
+function updateHud() {
+  const scoreEl = document.getElementById("hud-score-label");
+  const nodesEl = document.getElementById("hud-nodes-label");
+  const purityEl = document.getElementById("hud-purity-label");
+  const hazardEl = document.getElementById("hud-hazard-label");
+
+  if (scoreEl) {
+    scoreEl.textContent = `SCORE: ${Math.round(scoreSystem.displayScore)}`;
+  }
+
+  if (nodesEl) {
+    const doneCount = alembicSystem.nodes.filter((n) => n.state === NODE_STATES.COMPLETE).length;
+    nodesEl.textContent = `NODES: ${doneCount}/${alembicSystem.nodes.length}`;
+  }
+
+  if (purityEl) {
+    const activeFlasks = flaskSystem.flasks.filter((f) => f.amount > 0);
+    const avgPurity = activeFlasks.length
+      ? Math.round(activeFlasks.reduce((s, f) => s + f.purityAvg, 0) / activeFlasks.length)
+      : 0;
+    purityEl.textContent = `PURITY: ${avgPurity}%`;
+  }
+
+  if (hazardEl) {
+    const hasHazards = state.activeLevelConfig ? state.activeLevelConfig.hasHazards : false;
+    hazardEl.style.display = hasHazards ? "inline-block" : "none";
+    if (hasHazards) {
+      hazardEl.textContent = `SHARDS: ${hazardSystem.shards.length} (${hazardSystem.disruptions}/${hazardSystem.maxDisruptions})`;
+    }
+  }
 }
 
 function loadLevel(levelId) {
