@@ -2278,7 +2278,7 @@ function createGameLoop(ctx) {
     state.lastTimestamp = timestamp;
     state.deltaTime = Math.min(rawDelta, CONFIG.MAX_DELTA_TIME);
 
-    state.fpsAccumulator += rawDelta;
+    state.fpsAccumulator += state.deltaTime;
     state.fpsFrames += 1;
     if (state.fpsAccumulator >= 1) {
       state.fps = state.fpsFrames;
@@ -2319,6 +2319,15 @@ function init() {
 
   resizeCanvas(canvas, ctx);
   window.addEventListener("resize", () => resizeCanvas(canvas, ctx));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (state.current === GAME_STATES.PLAYING) {
+        setGameState(GAME_STATES.PAUSED);
+      }
+    } else {
+      state.lastTimestamp = 0;
+    }
+  });
 
   loadProgression();
   initEnvironment();
