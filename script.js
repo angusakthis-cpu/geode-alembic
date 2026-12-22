@@ -102,11 +102,353 @@ function clearFrameInput() {
 }
 
 // ============================================================================
-// 4. UPDATE LOGIC
+// 4. GEODE ENVIRONMENT SYSTEM
+// ============================================================================
+const CRYSTAL_PALETTES = Object.freeze({
+  purple: {
+    base: "#4c1d95",
+    mid: "#7c3aed",
+    edge: "#c4b5fd",
+    glow: "rgba(167, 139, 250, 0.45)",
+  },
+  violet: {
+    base: "#581c87",
+    mid: "#a855f7",
+    edge: "#e9d5ff",
+    glow: "rgba(192, 132, 252, 0.45)",
+  },
+  cyan: {
+    base: "#155e75",
+    mid: "#06b6d4",
+    edge: "#a5f3fc",
+    glow: "rgba(34, 211, 238, 0.42)",
+  },
+  emerald: {
+    base: "#065f46",
+    mid: "#10b981",
+    edge: "#a7f3d0",
+    glow: "rgba(52, 211, 153, 0.42)",
+  },
+});
+
+const environment = {
+  staticBgCanvas: null,
+  glowSprite: null,
+  crystals: [],
+  foregroundCrystals: [],
+  dustParticles: [],
+  lightPools: [],
+};
+
+function createGlowSprite() {
+  const size = 64;
+  const offscreen = document.createElement("canvas");
+  offscreen.width = size;
+  offscreen.height = size;
+  const octx = offscreen.getContext("2d");
+
+  const grad = octx.createRadialGradient(
+    size / 2,
+    size / 2,
+    0,
+    size / 2,
+    size / 2,
+    size / 2
+  );
+  grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+  grad.addColorStop(0.3, "rgba(255, 255, 255, 0.45)");
+  grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+
+  octx.fillStyle = grad;
+  octx.fillRect(0, 0, size, size);
+  return offscreen;
+}
+
+function buildStaticCaveCanvas() {
+  const offscreen = document.createElement("canvas");
+  offscreen.width = CONFIG.WIDTH;
+  offscreen.height = CONFIG.HEIGHT;
+  const octx = offscreen.getContext("2d");
+
+  // Layer 0: Deep underground cavern gradient
+  const bgGrad = octx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+  bgGrad.addColorStop(0, "#05060c");
+  bgGrad.addColorStop(0.45, "#0b0f1d");
+  bgGrad.addColorStop(0.85, "#11162b");
+  bgGrad.addColorStop(1, "#070912");
+  octx.fillStyle = bgGrad;
+  octx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+  // Layer 1: Far background cavern ridge & stalactites
+  octx.fillStyle = "#0e1324";
+  octx.beginPath();
+  octx.moveTo(0, 0);
+  octx.lineTo(0, 140);
+  octx.lineTo(90, 95);
+  octx.lineTo(170, 165);
+  octx.lineTo(260, 80);
+  octx.lineTo(360, 145);
+  octx.lineTo(480, 70);
+  octx.lineTo(610, 130);
+  octx.lineTo(720, 75);
+  octx.lineTo(840, 150);
+  octx.lineTo(930, 90);
+  octx.lineTo(CONFIG.WIDTH, 135);
+  octx.lineTo(CONFIG.WIDTH, 0);
+  octx.closePath();
+  octx.fill();
+
+  octx.beginPath();
+  octx.moveTo(0, CONFIG.HEIGHT);
+  octx.lineTo(0, 470);
+  octx.lineTo(120, 515);
+  octx.lineTo(240, 465);
+  octx.lineTo(380, 520);
+  octx.lineTo(520, 480);
+  octx.lineTo(660, 525);
+  octx.lineTo(800, 475);
+  octx.lineTo(920, 510);
+  octx.lineTo(CONFIG.WIDTH, 460);
+  octx.lineTo(CONFIG.WIDTH, CONFIG.HEIGHT);
+  octx.closePath();
+  octx.fill();
+
+  // Layer 2: Mid-ground framing rock walls
+  octx.fillStyle = "#090c17";
+  octx.beginPath();
+  octx.moveTo(0, 0);
+  octx.lineTo(165, 0);
+  octx.lineTo(115, 130);
+  octx.lineTo(65, 260);
+  octx.lineTo(95, 410);
+  octx.lineTo(150, 540);
+  octx.lineTo(210, CONFIG.HEIGHT);
+  octx.lineTo(0, CONFIG.HEIGHT);
+  octx.closePath();
+  octx.fill();
+
+  octx.beginPath();
+  octx.moveTo(CONFIG.WIDTH, 0);
+  octx.lineTo(835, 0);
+  octx.lineTo(885, 140);
+  octx.lineTo(935, 285);
+  octx.lineTo(900, 430);
+  octx.lineTo(845, 545);
+  octx.lineTo(790, CONFIG.HEIGHT);
+  octx.lineTo(CONFIG.WIDTH, CONFIG.HEIGHT);
+  octx.closePath();
+  octx.fill();
+
+  return offscreen;
+}
+
+function createCrystal(x, y, width, height, angle, paletteKey, phase) {
+  return {
+    x,
+    y,
+    width,
+    height,
+    angle,
+    palette: CRYSTAL_PALETTES[paletteKey],
+    phase,
+    pulseSpeed: 1.1 + (phase % 0.7),
+  };
+}
+
+function initEnvironment() {
+  environment.staticBgCanvas = buildStaticCaveCanvas();
+  environment.glowSprite = createGlowSprite();
+
+  environment.crystals = [
+    // Left floor cluster (purple & violet)
+    createCrystal(95, 545, 26, 95, -0.22, "purple", 0.2),
+    createCrystal(122, 550, 32, 120, 0.08, "violet", 1.1),
+    createCrystal(152, 555, 22, 78, 0.34, "purple", 2.0),
+
+    // Mid-left floor cluster (cyan)
+    createCrystal(285, 560, 20, 68, -0.18, "cyan", 0.7),
+    createCrystal(308, 562, 26, 92, 0.12, "cyan", 1.9),
+
+    // Mid-right floor cluster (emerald)
+    createCrystal(685, 560, 24, 84, -0.15, "emerald", 0.4),
+    createCrystal(712, 562, 28, 98, 0.16, "emerald", 1.5),
+    createCrystal(738, 565, 18, 60, 0.38, "cyan", 2.4),
+
+    // Right floor cluster (violet & purple)
+    createCrystal(865, 552, 24, 86, -0.28, "violet", 0.9),
+    createCrystal(892, 548, 34, 126, -0.05, "purple", 1.7),
+    createCrystal(922, 545, 24, 88, 0.24, "violet", 2.8),
+
+    // Ceiling hanging crystals
+    createCrystal(225, 38, 22, 76, Math.PI + 0.18, "cyan", 0.5),
+    createCrystal(250, 32, 18, 58, Math.PI - 0.12, "violet", 1.8),
+    createCrystal(745, 35, 24, 82, Math.PI - 0.16, "emerald", 1.2),
+    createCrystal(772, 30, 18, 60, Math.PI + 0.2, "purple", 2.5),
+  ];
+
+  // Foreground framing crystals for depth
+  environment.foregroundCrystals = [
+    createCrystal(28, 595, 42, 150, 0.22, "purple", 0.3),
+    createCrystal(972, 595, 44, 155, -0.24, "cyan", 1.4),
+  ];
+
+  // Atmospheric light pools behind major clusters
+  environment.lightPools = [
+    { x: 125, y: 505, radius: 155, color: "rgba(139, 92, 246, 0.16)", phase: 0.2 },
+    { x: 300, y: 520, radius: 120, color: "rgba(6, 182, 212, 0.14)", phase: 1.3 },
+    { x: 710, y: 515, radius: 135, color: "rgba(16, 185, 129, 0.14)", phase: 2.1 },
+    { x: 890, y: 500, radius: 160, color: "rgba(168, 85, 247, 0.16)", phase: 0.8 },
+  ];
+
+  // Floating dust particles
+  const dustColors = ["#c4b5fd", "#a5f3fc", "#a7f3d0", "#e9d5ff"];
+  environment.dustParticles = Array.from({ length: 48 }, (_, i) => ({
+    x: (i * 97) % CONFIG.WIDTH,
+    y: (i * 61) % CONFIG.HEIGHT,
+    radius: 1.2 + (i % 3) * 0.8,
+    speedY: -6 - (i % 5) * 2.2,
+    driftAmp: 8 + (i % 4) * 4,
+    driftFreq: 0.6 + (i % 5) * 0.2,
+    phase: i * 0.45,
+    alpha: 0.25 + (i % 4) * 0.14,
+    color: dustColors[i % dustColors.length],
+  }));
+}
+
+function updateEnvironment(dt) {
+  for (const p of environment.dustParticles) {
+    p.y += p.speedY * dt;
+    p.x += Math.sin(state.elapsedTime * p.driftFreq + p.phase) * p.driftAmp * dt;
+
+    if (p.y < -12) {
+      p.y = CONFIG.HEIGHT + 12;
+    }
+    if (p.x < -12) {
+      p.x = CONFIG.WIDTH + 12;
+    } else if (p.x > CONFIG.WIDTH + 12) {
+      p.x = -12;
+    }
+  }
+}
+
+function drawCrystal(ctx, crystal, isForeground) {
+  const { x, y, width, height, angle, palette, phase, pulseSpeed } = crystal;
+  const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * pulseSpeed + phase);
+  const halfW = width * 0.5;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  if (isForeground) {
+    ctx.globalAlpha = 0.88;
+  }
+
+  // Main crystal body
+  const bodyGrad = ctx.createLinearGradient(-halfW, 0, halfW, -height);
+  bodyGrad.addColorStop(0, palette.base);
+  bodyGrad.addColorStop(0.65, palette.mid);
+  bodyGrad.addColorStop(1, palette.edge);
+
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.moveTo(-halfW, 0);
+  ctx.lineTo(-halfW * 0.72, -height * 0.68);
+  ctx.lineTo(0, -height);
+  ctx.lineTo(halfW * 0.78, -height * 0.62);
+  ctx.lineTo(halfW, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Left facet highlight for 3D depth
+  ctx.fillStyle = `rgba(255, 255, 255, ${0.12 + pulse * 0.1})`;
+  ctx.beginPath();
+  ctx.moveTo(-halfW, 0);
+  ctx.lineTo(-halfW * 0.72, -height * 0.68);
+  ctx.lineTo(0, -height);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle animated reflection band gliding along the facet
+  const shimmerY = -height * (0.2 + 0.55 * pulse);
+  ctx.strokeStyle = `rgba(255, 255, 255, ${0.22 + pulse * 0.25})`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-halfW * 0.5, shimmerY);
+  ctx.lineTo(halfW * 0.35, shimmerY - height * 0.12);
+  ctx.stroke();
+
+  // Glowing crystal edges
+  ctx.strokeStyle = palette.edge;
+  ctx.lineWidth = isForeground ? 1.8 : 1.3;
+  ctx.globalAlpha = (isForeground ? 0.85 : 0.65) + pulse * 0.25;
+  ctx.beginPath();
+  ctx.moveTo(-halfW, 0);
+  ctx.lineTo(-halfW * 0.72, -height * 0.68);
+  ctx.lineTo(0, -height);
+  ctx.lineTo(halfW * 0.78, -height * 0.62);
+  ctx.lineTo(halfW, 0);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function renderEnvironmentBackground(ctx) {
+  if (environment.staticBgCanvas) {
+    ctx.drawImage(environment.staticBgCanvas, 0, 0);
+  }
+
+  // Atmospheric radial light pools
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const pool of environment.lightPools) {
+    const pulse = 0.85 + 0.15 * Math.sin(state.elapsedTime * 0.9 + pool.phase);
+    const r = pool.radius * pulse;
+    const grad = ctx.createRadialGradient(pool.x, pool.y, 0, pool.x, pool.y, r);
+    grad.addColorStop(0, pool.color);
+    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(pool.x - r, pool.y - r, r * 2, r * 2);
+  }
+  ctx.restore();
+
+  // Midground crystal formations
+  for (const crystal of environment.crystals) {
+    drawCrystal(ctx, crystal, false);
+  }
+
+  // Floating dust particles using pre-rendered glow sprite
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const p of environment.dustParticles) {
+    const twinkle = 0.7 + 0.3 * Math.sin(state.elapsedTime * 2.2 + p.phase);
+    ctx.globalAlpha = p.alpha * twinkle;
+    if (environment.glowSprite) {
+      const s = p.radius * 5;
+      ctx.drawImage(environment.glowSprite, p.x - s / 2, p.y - s / 2, s, s);
+    }
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function renderEnvironmentForeground(ctx) {
+  for (const crystal of environment.foregroundCrystals) {
+    drawCrystal(ctx, crystal, true);
+  }
+}
+
+// ============================================================================
+// 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
   state.frameCount += 1;
   state.elapsedTime += dt;
+
+  updateEnvironment(dt);
 
   // Placeholder state machine routing for future phases
   switch (state.current) {
@@ -125,28 +467,8 @@ function update(dt) {
 }
 
 // ============================================================================
-// 5. RENDERING LOGIC
+// 6. RENDERING LOGIC
 // ============================================================================
-function renderBackground(ctx) {
-  ctx.fillStyle = CONFIG.COLORS.BACKGROUND;
-  ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
-
-  ctx.strokeStyle = CONFIG.COLORS.GRID;
-  ctx.lineWidth = 1;
-  const step = 50;
-
-  ctx.beginPath();
-  for (let x = step; x < CONFIG.WIDTH; x += step) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, CONFIG.HEIGHT);
-  }
-  for (let y = step; y < CONFIG.HEIGHT; y += step) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(CONFIG.WIDTH, y);
-  }
-  ctx.stroke();
-}
-
 function renderFoundationOverlay(ctx) {
   ctx.save();
   ctx.textAlign = "center";
@@ -168,8 +490,9 @@ function renderFoundationOverlay(ctx) {
 }
 
 function render(ctx) {
-  renderBackground(ctx);
+  renderEnvironmentBackground(ctx);
   renderFoundationOverlay(ctx);
+  renderEnvironmentForeground(ctx);
 }
 
 // ============================================================================
@@ -219,6 +542,7 @@ function init() {
   canvas.width = CONFIG.WIDTH;
   canvas.height = CONFIG.HEIGHT;
 
+  initEnvironment();
   initInput(canvas);
 
   const loop = createGameLoop(ctx);
