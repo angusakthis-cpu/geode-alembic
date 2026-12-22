@@ -37,3 +37,187 @@ body {
   width: 100%;
   height: 100%;
 }
+
+/* ============================================================================
+   MAIN MENU & HUD OVERLAYS
+   ============================================================================ */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: radial-gradient(circle at 50% 45%, rgba(16, 20, 38, 0.45), rgba(6, 8, 16, 0.78));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.title-block {
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.subtitle {
+  font-size: 0.75rem;
+  letter-spacing: 0.35em;
+  color: #67e8f9;
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+  margin-bottom: 0.4rem;
+}
+
+.game-title {
+  font-size: clamp(2rem, 5vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  background: linear-gradient(135deg, #e9d5ff 0%, #c084fc 42%, #22d3ee 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(168, 85, 247, 0.55));
+}
+
+.menu-panel {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: min(440px, 88%);
+  animation: panelFadeIn 0.25s ease forwards;
+}
+
+.menu-panel.active {
+  display: flex;
+}
+
+.menu-panel.card {
+  padding: 1.5rem 1.75rem;
+  background: rgba(12, 16, 30, 0.88);
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  box-shadow:
+    0 0 28px rgba(139, 92, 246, 0.25),
+    inset 0 0 16px rgba(34, 211, 238, 0.08);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+
+.panel-title {
+  font-size: 1.15rem;
+  letter-spacing: 0.2em;
+  color: #e9d5ff;
+  margin-bottom: 0.35rem;
+}
+
+.crystal-btn {
+  width: 100%;
+  padding: 0.75rem 1.4rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #e6edf3;
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.55), rgba(21, 94, 117, 0.45));
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.crystal-btn:hover,
+.crystal-btn:focus-visible {
+  transform: translateY(-2px) scale(1.02);
+  border-color: #67e8f9;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.45), 0 0 28px rgba(168, 85, 247, 0.35);
+  outline: none;
+}
+
+.crystal-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.crystal-btn.primary {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.8), rgba(6, 182, 212, 0.7));
+  border-color: #a5f3fc;
+}
+
+.crystal-btn.small {
+  width: auto;
+  padding: 0.45rem 1rem;
+  font-size: 0.8rem;
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.55rem;
+  width: 100%;
+  margin-bottom: 0.4rem;
+}
+
+.howto-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+  margin-bottom: 0.5rem;
+}
+
+.howto-list strong {
+  color: #67e8f9;
+}
+
+.setting-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  font-size: 0.9rem;
+  color: #cbd5e1;
+}
+
+.hud-bar {
+  position: absolute;
+  top: 0.75rem;
+  left: 1rem;
+  right: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.hud-bar.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#hud-level-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #a5f3fc;
+  text-shadow: 0 0 8px rgba(6, 182, 212, 0.6);
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

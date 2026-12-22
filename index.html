@@ -12,6 +12,59 @@
     <canvas id="game-canvas" width="1000" height="600">
       Your browser does not support the HTML5 Canvas element.
     </canvas>
+
+    <!-- Main Menu Overlay -->
+    <section id="menu-overlay" class="overlay active" aria-label="Main Menu">
+      <header class="title-block">
+        <p class="subtitle">ARCANE CRYSTALLINE ALCHEMY</p>
+        <h1 class="game-title" data-text="GEODE ALEMBIC">GEODE ALEMBIC</h1>
+      </header>
+
+      <!-- Primary Menu View -->
+      <nav id="menu-main" class="menu-panel active" aria-label="Primary Navigation">
+        <button id="btn-play" class="crystal-btn primary" type="button">PLAY</button>
+        <button id="btn-levels" class="crystal-btn" type="button">LEVEL SELECTION</button>
+        <button id="btn-howto" class="crystal-btn" type="button">HOW TO PLAY</button>
+        <button id="btn-settings" class="crystal-btn" type="button">SETTINGS</button>
+      </nav>
+
+      <!-- Level Selection View -->
+      <div id="menu-levels" class="menu-panel card" aria-label="Level Selection">
+        <h2 class="panel-title">SELECT CAVERN</h2>
+        <div id="level-list" class="level-grid"></div>
+        <button class="crystal-btn back-btn" data-back="main" type="button">BACK</button>
+      </div>
+
+      <!-- How To Play View -->
+      <div id="menu-howto" class="menu-panel card" aria-label="How To Play">
+        <h2 class="panel-title">HOW TO PLAY</h2>
+        <ul class="howto-list">
+          <li><strong>MOVE &amp; AIM:</strong> Use Arrow Keys / WASD or Pointer to navigate the cavern.</li>
+          <li><strong>HARVEST:</strong> Channel energy into glowing geodes to distill pure alchemical essence.</li>
+          <li><strong>CHAIN REACTIONS:</strong> Match crystal resonances to trigger high-score cascades.</li>
+          <li><strong>SURVIVE:</strong> Avoid unstable cavern tremors and fractured shards.</li>
+        </ul>
+        <button class="crystal-btn back-btn" data-back="main" type="button">BACK</button>
+      </div>
+
+      <!-- Settings View -->
+      <div id="menu-settings" class="menu-panel card" aria-label="Settings">
+        <h2 class="panel-title">SETTINGS</h2>
+        <div class="setting-row">
+          <span>AUDIO &amp; SOUND EFFECTS</span>
+          <button id="btn-sound-toggle" class="crystal-btn small" type="button" aria-pressed="true">
+            SOUND: ON
+          </button>
+        </div>
+        <button class="crystal-btn back-btn" data-back="main" type="button">BACK</button>
+      </div>
+    </section>
+
+    <!-- In-Game HUD Overlay -->
+    <div id="hud-overlay" class="hud-bar" aria-label="Game HUD">
+      <span id="hud-level-label">CAVERN 1: AMETHYST DEPTHS</span>
+      <button id="btn-hud-menu" class="crystal-btn small" type="button">MENU</button>
+    </div>
   </main>
 </body>
 </html>

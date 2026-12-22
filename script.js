@@ -36,6 +36,9 @@ const GAME_STATES = Object.freeze({
 
 const state = {
   current: GAME_STATES.TITLE,
+  menuView: "main",
+  selectedLevel: 1,
+  soundEnabled: true,
   frameCount: 0,
   elapsedTime: 0,
   deltaTime: 0,
@@ -46,6 +49,12 @@ const state = {
   entities: [],
   systems: {},
 };
+
+const LEVELS = Object.freeze([
+  { id: 1, name: "CAVERN 1: AMETHYST DEPTHS" },
+  { id: 2, name: "CAVERN 2: CYAN RESONANCE" },
+  { id: 3, name: "CAVERN 3: EMERALD CRUCIBLE" },
+]);
 
 // ============================================================================
 // 3. INPUT HANDLING
@@ -470,23 +479,125 @@ function update(dt) {
 // 6. RENDERING LOGIC
 // ============================================================================
 function renderFoundationOverlay(ctx) {
+  if (state.current !== GAME_STATES.PLAYING) {
+    return;
+  }
+
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  ctx.fillStyle = CONFIG.COLORS.PRIMARY;
-  ctx.font = "bold 48px system-ui, sans-serif";
-  ctx.fillText(CONFIG.TITLE, CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 24);
-
+  const activeLevel = LEVELS.find((lvl) => lvl.id === state.selectedLevel) || LEVELS[0];
   ctx.fillStyle = CONFIG.COLORS.MUTED;
-  ctx.font = "16px monospace";
+  ctx.font = "15px monospace";
   ctx.fillText(
-    `FOUNDATION READY  |  ${CONFIG.WIDTH}x${CONFIG.HEIGHT}  |  STATE: ${state.current}  |  FPS: ${state.fps}`,
+    `${activeLevel.name}  |  STATE: ${state.current}  |  SOUND: ${state.soundEnabled ? "ON" : "OFF"}  |  FPS: ${state.fps}`,
     CONFIG.WIDTH / 2,
-    CONFIG.HEIGHT / 2 + 24
+    CONFIG.HEIGHT - 28
   );
 
   ctx.restore();
+}
+
+// ============================================================================
+// 7. MENU & STATE MANAGEMENT
+// ============================================================================
+function setMenuView(viewName) {
+  state.menuView = viewName;
+  const panels = {
+    main: document.getElementById("menu-main"),
+    levels: document.getElementById("menu-levels"),
+    howto: document.getElementById("menu-howto"),
+    settings: document.getElementById("menu-settings"),
+  };
+
+  Object.entries(panels).forEach(([key, panel]) => {
+    if (panel) {
+      panel.classList.toggle("active", key === viewName);
+    }
+  });
+}
+
+function setGameState(nextState) {
+  state.current = nextState;
+  const menuOverlay = document.getElementById("menu-overlay");
+  const hudOverlay = document.getElementById("hud-overlay");
+
+  const isTitle = nextState === GAME_STATES.TITLE;
+  if (menuOverlay) {
+    menuOverlay.classList.toggle("active", isTitle);
+  }
+  if (hudOverlay) {
+    hudOverlay.classList.toggle("active", nextState === GAME_STATES.PLAYING);
+  }
+  if (isTitle) {
+    setMenuView("main");
+  }
+}
+
+function startGame(levelId) {
+  state.selectedLevel = levelId;
+  const activeLevel = LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
+  const hudLabel = document.getElementById("hud-level-label");
+  if (hudLabel) {
+    hudLabel.textContent = activeLevel.name;
+  }
+  setGameState(GAME_STATES.PLAYING);
+}
+
+function toggleSound() {
+  state.soundEnabled = !state.soundEnabled;
+  const soundBtn = document.getElementById("btn-sound-toggle");
+  if (soundBtn) {
+    soundBtn.textContent = `SOUND: ${state.soundEnabled ? "ON" : "OFF"}`;
+    soundBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+  }
+}
+
+function initMenu() {
+  const btnPlay = document.getElementById("btn-play");
+  const btnLevels = document.getElementById("btn-levels");
+  const btnHowTo = document.getElementById("btn-howto");
+  const btnSettings = document.getElementById("btn-settings");
+  const btnSound = document.getElementById("btn-sound-toggle");
+  const btnHudMenu = document.getElementById("btn-hud-menu");
+  const levelList = document.getElementById("level-list");
+
+  if (btnPlay) {
+    btnPlay.addEventListener("click", () => startGame(state.selectedLevel));
+  }
+  if (btnLevels) {
+    btnLevels.addEventListener("click", () => setMenuView("levels"));
+  }
+  if (btnHowTo) {
+    btnHowTo.addEventListener("click", () => setMenuView("howto"));
+  }
+  if (btnSettings) {
+    btnSettings.addEventListener("click", () => setMenuView("settings"));
+  }
+  if (btnSound) {
+    btnSound.addEventListener("click", toggleSound);
+  }
+  if (btnHudMenu) {
+    btnHudMenu.addEventListener("click", () => setGameState(GAME_STATES.TITLE));
+  }
+
+  document.querySelectorAll("[data-back]").forEach((btn) => {
+    btn.addEventListener("click", () => setMenuView(btn.dataset.back || "main"));
+  });
+
+  if (levelList) {
+    LEVELS.forEach((level) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "crystal-btn";
+      btn.textContent = level.name;
+      btn.addEventListener("click", () => startGame(level.id));
+      levelList.appendChild(btn);
+    });
+  }
+
+  setGameState(GAME_STATES.TITLE);
 }
 
 function render(ctx) {
@@ -544,6 +655,7 @@ function init() {
 
   initEnvironment();
   initInput(canvas);
+  initMenu();
 
   const loop = createGameLoop(ctx);
   window.requestAnimationFrame(loop);
