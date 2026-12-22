@@ -16,7 +16,7 @@
     <!-- Main Menu Overlay -->
     <section id="menu-overlay" class="overlay active" aria-label="Main Menu">
       <header class="title-block">
-        <p class="subtitle">ARCANE CRYSTALLINE ALCHEMY</p>
+        <p class="subtitle">ARCANE CRYSTALLINE ALCHEMY <span class="version-badge">v1.0.0</span></p>
         <h1 class="game-title" data-text="GEODE ALEMBIC">GEODE ALEMBIC</h1>
       </header>
 
@@ -26,6 +26,7 @@
         <button id="btn-levels" class="crystal-btn" type="button">LEVEL SELECTION</button>
         <button id="btn-howto" class="crystal-btn" type="button">HOW TO PLAY</button>
         <button id="btn-settings" class="crystal-btn" type="button">SETTINGS</button>
+        <button id="btn-about" class="crystal-btn" type="button">ABOUT / CREDITS</button>
       </nav>
 
       <!-- Level Selection View -->
@@ -63,6 +64,18 @@
         <button id="btn-reset-progress" class="crystal-btn small" type="button">
           RESET PROGRESSION
         </button>
+        <button class="crystal-btn back-btn" data-back="main" type="button">BACK</button>
+      </div>
+
+      <!-- About / Credits View -->
+      <div id="menu-about" class="menu-panel card" aria-label="About and Credits">
+        <h2 class="panel-title">ABOUT GEODE ALEMBIC</h2>
+        <ul class="howto-list">
+          <li><strong>VERSION:</strong> v1.0.0 (Public Release)</li>
+          <li><strong>GENRE:</strong> 2D Fantasy Arcade Vapor-Routing Puzzle</li>
+          <li><strong>ENGINE:</strong> Custom HTML5 Canvas 2D &amp; Web Audio API</li>
+          <li><strong>CREDITS:</strong> Designed &amp; Developed for Geode Alembic</li>
+        </ul>
         <button class="crystal-btn back-btn" data-back="main" type="button">BACK</button>
       </div>
     </section>

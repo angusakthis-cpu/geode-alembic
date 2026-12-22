@@ -1991,6 +1991,7 @@ function setMenuView(viewName) {
     levels: document.getElementById("menu-levels"),
     howto: document.getElementById("menu-howto"),
     settings: document.getElementById("menu-settings"),
+    about: document.getElementById("menu-about"),
   };
 
   Object.entries(panels).forEach(([key, panel]) => {
@@ -2169,6 +2170,7 @@ function initMenu() {
   const btnLevels = document.getElementById("btn-levels");
   const btnHowTo = document.getElementById("btn-howto");
   const btnSettings = document.getElementById("btn-settings");
+  const btnAbout = document.getElementById("btn-about");
   const btnSound = document.getElementById("btn-sound-toggle");
   const volumeSlider = document.getElementById("volume-slider");
   const btnResetProgress = document.getElementById("btn-reset-progress");
@@ -2191,6 +2193,9 @@ function initMenu() {
   }
   if (btnSettings) {
     btnSettings.addEventListener("click", () => setMenuView("settings"));
+  }
+  if (btnAbout) {
+    btnAbout.addEventListener("click", () => setMenuView("about"));
   }
   if (btnSound) {
     btnSound.textContent = `SOUND: ${state.soundEnabled ? "ON" : "OFF"}`;

@@ -1,4 +1,4 @@
-# GEODE ALEMBIC
+# GEODE ALEMBIC (v1.0.0)
 
 A 2D HTML5 Canvas fantasy arcade puzzle-routing game set inside a glowing underground crystalline geode cavern.
 
@@ -84,3 +84,10 @@ _Screenshots placeholder: Add gameplay captures of the Main Menu, Level 1: Cryst
 
 - Audio synthesis uses the browser Web Audio API and requires a user interaction (e.g., clicking `PLAY`) to unlock audio playback in modern browsers.
 - Progression and settings are stored locally in `localStorage` (`geode_alembic_progress`).
+
+## Release Notes
+
+### v1.0.0
+- Public release of **GEODE ALEMBIC** with two complete playable levels (**Level 1: Crystal Apprentice** and **Level 2: Resonant Geode**).
+- Added `v1.0.0` version badge and **About / Credits** menu section.
+- Includes full keyboard/mouse controls, multi-node alembic condensation, flask purity & temperature management, resonant crystal hazards, Web Audio SFX, and `localStorage` progression.
