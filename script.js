@@ -38,6 +38,7 @@ const state = {
   current: GAME_STATES.TITLE,
   menuView: "main",
   selectedLevel: 1,
+  activeLevelConfig: null,
   soundEnabled: true,
   frameCount: 0,
   elapsedTime: 0,
@@ -46,15 +47,70 @@ const state = {
   fps: 0,
   fpsAccumulator: 0,
   fpsFrames: 0,
+  rafId: null,
+  dpr: 1,
   entities: [],
   systems: {},
 };
 
 const LEVELS = Object.freeze([
-  { id: 1, name: "CAVERN 1: AMETHYST DEPTHS" },
-  { id: 2, name: "CAVERN 2: CYAN RESONANCE" },
-  { id: 3, name: "CAVERN 3: EMERALD CRUCIBLE" },
+  {
+    id: 1,
+    name: "CAVERN 1: AMETHYST DEPTHS",
+    accentColor: "#c084fc",
+    ambientAlpha: 0.14,
+    speedMultiplier: 1.0,
+  },
+  {
+    id: 2,
+    name: "CAVERN 2: CYAN RESONANCE",
+    accentColor: "#22d3ee",
+    ambientAlpha: 0.18,
+    speedMultiplier: 1.15,
+  },
 ]);
+
+// ============================================================================
+// 2B. REUSABLE COLLISION & MATH UTILITIES
+// ============================================================================
+const collision = Object.freeze({
+  clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  },
+
+  rectIntersects(a, b) {
+    return (
+      a.x < b.x + b.width &&
+      a.x + a.width > b.x &&
+      a.y < b.y + b.height &&
+      a.y + a.height > b.y
+    );
+  },
+
+  circleIntersects(a, b) {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    const r = a.radius + b.radius;
+    return dx * dx + dy * dy <= r * r;
+  },
+
+  circleRectIntersects(circle, rect) {
+    const closestX = collision.clamp(circle.x, rect.x, rect.x + rect.width);
+    const closestY = collision.clamp(circle.y, rect.y, rect.y + rect.height);
+    const dx = circle.x - closestX;
+    const dy = circle.y - closestY;
+    return dx * dx + dy * dy <= circle.radius * circle.radius;
+  },
+
+  pointInRect(px, py, rect) {
+    return (
+      px >= rect.x &&
+      px <= rect.x + rect.width &&
+      py >= rect.y &&
+      py <= rect.y + rect.height
+    );
+  },
+});
 
 // ============================================================================
 // 3. INPUT HANDLING
@@ -535,13 +591,20 @@ function setGameState(nextState) {
   }
 }
 
-function startGame(levelId) {
-  state.selectedLevel = levelId;
-  const activeLevel = LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
+function loadLevel(levelId) {
+  const levelConfig = LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
+  state.selectedLevel = levelConfig.id;
+  state.activeLevelConfig = levelConfig;
+  state.entities = [];
+
   const hudLabel = document.getElementById("hud-level-label");
   if (hudLabel) {
-    hudLabel.textContent = activeLevel.name;
+    hudLabel.textContent = levelConfig.name;
   }
+}
+
+function startGame(levelId) {
+  loadLevel(levelId);
   setGameState(GAME_STATES.PLAYING);
 }
 
@@ -600,10 +663,25 @@ function initMenu() {
   setGameState(GAME_STATES.TITLE);
 }
 
+function renderGameplayLayer(ctx) {
+  if (state.current !== GAME_STATES.PLAYING || !state.activeLevelConfig) {
+    return;
+  }
+
+  // Dedicated gameplay rendering layer (entities & level-specific atmosphere)
+  ctx.save();
+  ctx.strokeStyle = state.activeLevelConfig.accentColor;
+  ctx.globalAlpha = 0.22;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 48, CONFIG.WIDTH - 36, CONFIG.HEIGHT - 66);
+  ctx.restore();
+}
+
 function render(ctx) {
   renderEnvironmentBackground(ctx);
-  renderFoundationOverlay(ctx);
+  renderGameplayLayer(ctx);
   renderEnvironmentForeground(ctx);
+  renderFoundationOverlay(ctx);
 }
 
 // ============================================================================
@@ -630,15 +708,23 @@ function createGameLoop(ctx) {
     update(state.deltaTime);
     render(ctx);
 
-    window.requestAnimationFrame(gameLoop);
+    state.rafId = window.requestAnimationFrame(gameLoop);
   }
 
   return gameLoop;
 }
 
 // ============================================================================
-// 7. INITIALIZATION
+// 9. CANVAS RESIZING & INITIALIZATION
 // ============================================================================
+function resizeCanvas(canvas, ctx) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  state.dpr = dpr;
+  canvas.width = CONFIG.WIDTH * dpr;
+  canvas.height = CONFIG.HEIGHT * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
 function init() {
   const canvas = document.getElementById("game-canvas");
   if (!canvas) {
@@ -650,15 +736,18 @@ function init() {
     throw new Error("Could not initialize 2D rendering context.");
   }
 
-  canvas.width = CONFIG.WIDTH;
-  canvas.height = CONFIG.HEIGHT;
+  resizeCanvas(canvas, ctx);
+  window.addEventListener("resize", () => resizeCanvas(canvas, ctx));
 
   initEnvironment();
   initInput(canvas);
   initMenu();
 
+  if (state.rafId !== null) {
+    window.cancelAnimationFrame(state.rafId);
+  }
   const loop = createGameLoop(ctx);
-  window.requestAnimationFrame(loop);
+  state.rafId = window.requestAnimationFrame(loop);
 }
 
 window.addEventListener("DOMContentLoaded", init);
