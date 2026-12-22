@@ -127,14 +127,59 @@ const input = {
     x: 0,
     y: 0,
     isDown: false,
+    dragOffsetX: 0,
+    dragOffsetY: 0,
+    didDrag: false,
   },
+  selectedBumperId: null,
+  hoveredBumperId: null,
+  draggingBumperId: null,
 };
 
 function handleKeyDown(event) {
+  if (event.repeat) {
+    return;
+  }
   if (!input.keys.has(event.code)) {
     input.justPressed.add(event.code);
   }
   input.keys.add(event.code);
+
+  // Global & state-aware keyboard shortcuts
+  if (event.code === "Escape" && state.current !== GAME_STATES.TITLE) {
+    setGameState(GAME_STATES.TITLE);
+    return;
+  }
+
+  if (event.code === "KeyP") {
+    if (state.current === GAME_STATES.PLAYING) {
+      setGameState(GAME_STATES.PAUSED);
+    } else if (state.current === GAME_STATES.PAUSED) {
+      setGameState(GAME_STATES.PLAYING);
+    }
+    return;
+  }
+
+  if (event.code === "KeyR" && state.current !== GAME_STATES.TITLE) {
+    startGame(state.selectedLevel);
+    return;
+  }
+
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (state.current === GAME_STATES.TITLE) {
+      startGame(state.selectedLevel);
+    } else if (state.current === GAME_STATES.PAUSED) {
+      setGameState(GAME_STATES.PLAYING);
+    } else if (
+      state.current === GAME_STATES.LEVEL_COMPLETE ||
+      state.current === GAME_STATES.GAME_OVER
+    ) {
+      startGame(state.selectedLevel);
+    } else if (state.current === GAME_STATES.PLAYING) {
+      rotateSelectedBumper(0.28);
+    }
+  }
 }
 
 function handleKeyUp(event) {
@@ -155,19 +200,64 @@ function initInput(canvas) {
 
   canvas.addEventListener("pointermove", (event) => {
     updatePointerPosition(canvas, event);
+    if (state.current !== GAME_STATES.PLAYING) {
+      input.hoveredBumperId = null;
+      return;
+    }
+
+    if (input.pointer.isDown && input.draggingBumperId) {
+      const bumper = bumperSystem.bumpers.find((b) => b.id === input.draggingBumperId);
+      if (bumper) {
+        bumper.x = collision.clamp(
+          input.pointer.x - input.pointer.dragOffsetX,
+          70,
+          CONFIG.WIDTH - 70
+        );
+        bumper.y = collision.clamp(
+          input.pointer.y - input.pointer.dragOffsetY,
+          140,
+          CONFIG.HEIGHT - 70
+        );
+        input.pointer.didDrag = true;
+      }
+      return;
+    }
+
+    const hovered = findBumperAtPoint(input.pointer.x, input.pointer.y);
+    input.hoveredBumperId = hovered ? hovered.id : null;
+    canvas.style.cursor = hovered ? "grab" : "default";
   });
 
   canvas.addEventListener("pointerdown", (event) => {
     updatePointerPosition(canvas, event);
     input.pointer.isDown = true;
+    input.pointer.didDrag = false;
 
     if (state.current === GAME_STATES.PLAYING) {
-      rotateBumperAtPoint(input.pointer.x, input.pointer.y);
+      const hit = findBumperAtPoint(input.pointer.x, input.pointer.y);
+      if (hit) {
+        input.selectedBumperId = hit.id;
+        input.draggingBumperId = hit.id;
+        input.pointer.dragOffsetX = input.pointer.x - hit.x;
+        input.pointer.dragOffsetY = input.pointer.y - hit.y;
+        canvas.style.cursor = "grabbing";
+      } else {
+        input.selectedBumperId = null;
+      }
     }
   });
 
   window.addEventListener("pointerup", () => {
+    if (
+      state.current === GAME_STATES.PLAYING &&
+      input.draggingBumperId &&
+      !input.pointer.didDrag
+    ) {
+      rotateSelectedBumper(0.28);
+    }
     input.pointer.isDown = false;
+    input.draggingBumperId = null;
+    canvas.style.cursor = input.hoveredBumperId ? "grab" : "default";
   });
 }
 
@@ -805,7 +895,7 @@ function resolveBumperCollisions() {
   }
 }
 
-function rotateBumperAtPoint(px, py) {
+function findBumperAtPoint(px, py) {
   for (const b of bumperSystem.bumpers) {
     const cos = Math.cos(-b.angle);
     const sin = Math.sin(-b.angle);
@@ -818,10 +908,45 @@ function rotateBumperAtPoint(px, py) {
       Math.abs(localX) <= b.length * 0.5 + 10 &&
       Math.abs(localY) <= b.thickness * 0.5 + 14
     ) {
-      b.angle += 0.28;
-      b.hitFlash = 0.7;
-      spawnImpactSparks(b.x, b.y, b.palette.edge);
-      break;
+      return b;
+    }
+  }
+  return null;
+}
+
+function rotateSelectedBumper(deltaAngle) {
+  if (bumperSystem.bumpers.length === 0) {
+    return;
+  }
+  let target = bumperSystem.bumpers.find((b) => b.id === input.selectedBumperId);
+  if (!target) {
+    target = bumperSystem.bumpers[0];
+    input.selectedBumperId = target.id;
+  }
+  target.angle += deltaAngle;
+  target.hitFlash = 0.7;
+  spawnImpactSparks(target.x, target.y, target.palette.edge);
+}
+
+function handleGameplayKeyboardInput(dt) {
+  if (input.keys.has("ArrowLeft") || input.keys.has("KeyA")) {
+    rotateSelectedBumper(-1.8 * dt);
+  }
+  if (input.keys.has("ArrowRight") || input.keys.has("KeyD")) {
+    rotateSelectedBumper(1.8 * dt);
+  }
+  if (input.justPressed.has("ArrowUp") || input.justPressed.has("KeyW")) {
+    const idx = bumperSystem.bumpers.findIndex((b) => b.id === input.selectedBumperId);
+    const nextIdx = idx <= 0 ? bumperSystem.bumpers.length - 1 : idx - 1;
+    if (bumperSystem.bumpers[nextIdx]) {
+      input.selectedBumperId = bumperSystem.bumpers[nextIdx].id;
+    }
+  }
+  if (input.justPressed.has("ArrowDown") || input.justPressed.has("KeyS")) {
+    const idx = bumperSystem.bumpers.findIndex((b) => b.id === input.selectedBumperId);
+    const nextIdx = (idx + 1) % bumperSystem.bumpers.length;
+    if (bumperSystem.bumpers[nextIdx]) {
+      input.selectedBumperId = bumperSystem.bumpers[nextIdx].id;
     }
   }
 }
@@ -868,9 +993,16 @@ function renderBumperSystem(ctx) {
     ctx.fillStyle = `rgba(255, 255, 255, ${0.14 + b.hitFlash * 0.35})`;
     ctx.fillRect(-halfLen + 4, -halfThick + 2, b.length - 8, halfThick * 0.6);
 
-    // Glowing crystal edge
-    ctx.strokeStyle = b.hitFlash > 0.1 ? "#ffffff" : b.palette.edge;
-    ctx.lineWidth = 1.6 + b.hitFlash * 1.4;
+    // Glowing crystal edge & selection/hover feedback
+    const isSelected = input.selectedBumperId === b.id;
+    const isHovered = input.hoveredBumperId === b.id;
+    ctx.strokeStyle =
+      b.hitFlash > 0.1 || isSelected
+        ? "#ffffff"
+        : isHovered
+        ? "#67e8f9"
+        : b.palette.edge;
+    ctx.lineWidth = 1.6 + b.hitFlash * 1.4 + (isSelected ? 1.2 : 0);
     ctx.strokeRect(-halfLen, -halfThick, b.length, b.thickness);
 
     ctx.restore();
@@ -1565,6 +1697,7 @@ function update(dt) {
     case GAME_STATES.TITLE:
       break;
     case GAME_STATES.PLAYING:
+      handleGameplayKeyboardInput(dt);
       updateVaporSystem(dt);
       updateBumperSystem(dt);
       updateAlembicSystem(dt);
@@ -1584,6 +1717,22 @@ function update(dt) {
 // 6. RENDERING LOGIC
 // ============================================================================
 function renderFoundationOverlay(ctx) {
+  if (state.current === GAME_STATES.PAUSED) {
+    ctx.save();
+    ctx.fillStyle = "rgba(6, 8, 16, 0.65)";
+    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#a5f3fc";
+    ctx.font = "bold 34px system-ui, sans-serif";
+    ctx.fillText("PAUSED", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 14);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "14px monospace";
+    ctx.fillText("PRESS P OR SPACE TO RESUME  |  R TO RESTART  |  ESC FOR MENU", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 22);
+    ctx.restore();
+    return;
+  }
+
   if (state.current !== GAME_STATES.PLAYING) {
     return;
   }
