@@ -889,6 +889,9 @@ function resolveBumperCollisions() {
         p.bounces += 1;
         p.lastHitId = b.id;
         b.hitFlash = 1;
+        if (p.bounces === 1) {
+          awardPoints(15, p.x, p.y - 10, "+15 ROUTE", "#67e8f9");
+        }
         spawnImpactSparks(p.x - wnx * p.radius, p.y - wny * p.radius, b.palette.edge);
       }
     }
@@ -1188,6 +1191,7 @@ function updateAlembicSystem(dt) {
 
         if (node.progress >= node.target) {
           node.state = NODE_STATES.COMPLETE;
+          awardObjective(`node:${node.id}`, 250, node.x, node.y - 24, "+250 NODE");
           if (node.nextNodeId) {
             const nextNode = alembicSystem.nodes.find((n) => n.id === node.nextNodeId);
             if (nextNode && nextNode.state === NODE_STATES.LOCKED) {
@@ -1421,7 +1425,9 @@ function collectElixirForNode(nodeId, particle) {
   flask.flash = 1;
   flask.isFull = flask.amount >= flask.capacity;
 
-  flaskSystem.totalScore += Math.round(100 * (purity / 100));
+  const tempBonus = flask.tempState === "SAFE" ? 25 : 0;
+  const basePoints = Math.round(100 * (purity / 100)) + tempBonus;
+  awardPoints(basePoints, flask.x, flask.y - 36, `+${basePoints} ELIXIR`, flask.elixirColor);
   spawnImpactSparks(flask.x, flask.y - flask.height * 0.35, flask.elixirColor);
   return true;
 }
@@ -1681,6 +1687,113 @@ function renderHazardSystem(ctx) {
 }
 
 // ============================================================================
+// 4G. CENTRALIZED SCORING & PROGRESSION SYSTEM
+// ============================================================================
+const PROGRESS_STORAGE_KEY = "geode_alembic_progress";
+
+const scoreSystem = {
+  currentScore: 0,
+  displayScore: 0,
+  unlockedLevel: 1,
+  levelScores: { 1: 0, 2: 0 },
+  awardedObjectives: new Set(),
+  floatingTexts: [],
+};
+
+function loadProgression() {
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) {
+      return;
+    }
+    const parsed = JSON.parse(raw);
+    if (typeof parsed.unlockedLevel === "number") {
+      scoreSystem.unlockedLevel = Math.max(1, parsed.unlockedLevel);
+    }
+    if (parsed.levelScores && typeof parsed.levelScores === "object") {
+      scoreSystem.levelScores = { ...scoreSystem.levelScores, ...parsed.levelScores };
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+function saveProgression() {
+  try {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        unlockedLevel: scoreSystem.unlockedLevel,
+        levelScores: scoreSystem.levelScores,
+      })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function initScoreForLevel() {
+  scoreSystem.currentScore = 0;
+  scoreSystem.displayScore = 0;
+  scoreSystem.awardedObjectives.clear();
+  scoreSystem.floatingTexts = [];
+}
+
+function awardPoints(points, x, y, label, color = "#a5f3fc") {
+  if (points <= 0) {
+    return;
+  }
+  scoreSystem.currentScore += points;
+  flaskSystem.totalScore = scoreSystem.currentScore;
+  if (typeof x === "number" && typeof y === "number") {
+    scoreSystem.floatingTexts.push({
+      x,
+      y,
+      text: label || `+${points}`,
+      color,
+      life: 0,
+      maxLife: 1.0,
+    });
+  }
+}
+
+function awardObjective(objectiveKey, points, x, y, label, color = "#34d399") {
+  if (scoreSystem.awardedObjectives.has(objectiveKey)) {
+    return false;
+  }
+  scoreSystem.awardedObjectives.add(objectiveKey);
+  awardPoints(points, x, y, label, color);
+  return true;
+}
+
+function updateScoreSystem(dt) {
+  scoreSystem.displayScore +=
+    (scoreSystem.currentScore - scoreSystem.displayScore) * Math.min(1, dt * 10);
+
+  for (let i = scoreSystem.floatingTexts.length - 1; i >= 0; i -= 1) {
+    const ft = scoreSystem.floatingTexts[i];
+    ft.life += dt;
+    ft.y -= 28 * dt;
+    if (ft.life >= ft.maxLife) {
+      scoreSystem.floatingTexts.splice(i, 1);
+    }
+  }
+}
+
+function renderScoreSystem(ctx) {
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.font = "bold 12px monospace";
+  for (const ft of scoreSystem.floatingTexts) {
+    const alpha = 1 - ft.life / ft.maxLife;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
+  ctx.restore();
+}
+
+// ============================================================================
 // 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
@@ -1703,6 +1816,7 @@ function update(dt) {
       updateAlembicSystem(dt);
       updateFlaskSystem(dt);
       updateHazardSystem(dt);
+      updateScoreSystem(dt);
       break;
     case GAME_STATES.PAUSED:
     case GAME_STATES.GAME_OVER:
@@ -1745,7 +1859,7 @@ function renderFoundationOverlay(ctx) {
   ctx.fillStyle = CONFIG.COLORS.MUTED;
   ctx.font = "13px monospace";
   ctx.fillText(
-    `${activeLevel.objective}  |  SCORE: ${flaskSystem.totalScore}  |  FPS: ${state.fps}`,
+    `${activeLevel.objective}  |  SCORE: ${Math.round(scoreSystem.displayScore)}  |  FPS: ${state.fps}`,
     CONFIG.WIDTH / 2,
     CONFIG.HEIGHT - 24
   );
@@ -1806,6 +1920,22 @@ function handleGameOver(reason) {
 }
 
 function handleLevelComplete() {
+  awardObjective(
+    `level:${state.selectedLevel}:complete`,
+    500,
+    CONFIG.WIDTH / 2,
+    CONFIG.HEIGHT / 2,
+    "+500 LEVEL CLEAR"
+  );
+
+  const prevBest = scoreSystem.levelScores[state.selectedLevel] || 0;
+  scoreSystem.levelScores[state.selectedLevel] = Math.max(prevBest, scoreSystem.currentScore);
+  if (state.selectedLevel >= scoreSystem.unlockedLevel && state.selectedLevel < LEVELS.length) {
+    scoreSystem.unlockedLevel = state.selectedLevel + 1;
+  }
+  saveProgression();
+  refreshLevelButtons();
+
   const flasks = flaskSystem.flasks;
   const avgPurity = flasks.length
     ? Math.round(flasks.reduce((sum, f) => sum + f.purityAvg, 0) / flasks.length)
@@ -1819,7 +1949,7 @@ function handleLevelComplete() {
     completeTitle.textContent = `${state.activeLevelConfig.name} COMPLETE`;
   }
   if (completeStats) {
-    completeStats.textContent = `SCORE: ${flaskSystem.totalScore}  |  AVG PURITY: ${avgPurity}%`;
+    completeStats.textContent = `SCORE: ${scoreSystem.currentScore}  |  BEST: ${scoreSystem.levelScores[state.selectedLevel]}  |  AVG PURITY: ${avgPurity}%`;
   }
   if (btnNext) {
     const hasNext = LEVELS.some((lvl) => lvl.id === state.selectedLevel + 1);
@@ -1839,6 +1969,7 @@ function loadLevel(levelId) {
   initAlembicSystem(levelConfig.id);
   initFlaskSystem(levelConfig.id);
   initHazardSystem(levelConfig.id);
+  initScoreForLevel();
 
   const hudLabel = document.getElementById("hud-level-label");
   if (hudLabel) {
@@ -1858,6 +1989,29 @@ function toggleSound() {
     soundBtn.textContent = `SOUND: ${state.soundEnabled ? "ON" : "OFF"}`;
     soundBtn.setAttribute("aria-pressed", String(state.soundEnabled));
   }
+}
+
+function refreshLevelButtons() {
+  const levelList = document.getElementById("level-list");
+  if (!levelList) {
+    return;
+  }
+  levelList.innerHTML = "";
+  LEVELS.forEach((level) => {
+    const isUnlocked = level.id <= scoreSystem.unlockedLevel;
+    const best = scoreSystem.levelScores[level.id] || 0;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "crystal-btn";
+    btn.disabled = !isUnlocked;
+    btn.textContent = isUnlocked
+      ? `${level.name}${best > 0 ? ` (BEST: ${best})` : ""}`
+      : `${level.name} [LOCKED]`;
+    if (isUnlocked) {
+      btn.addEventListener("click", () => startGame(level.id));
+    }
+    levelList.appendChild(btn);
+  });
 }
 
 function initMenu() {
@@ -1913,14 +2067,7 @@ function initMenu() {
   });
 
   if (levelList) {
-    LEVELS.forEach((level) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "crystal-btn";
-      btn.textContent = level.name;
-      btn.addEventListener("click", () => startGame(level.id));
-      levelList.appendChild(btn);
-    });
+    refreshLevelButtons();
   }
 
   setGameState(GAME_STATES.TITLE);
@@ -1944,6 +2091,7 @@ function renderGameplayLayer(ctx) {
   renderAlembicSystem(ctx);
   renderFlaskSystem(ctx);
   renderHazardSystem(ctx);
+  renderScoreSystem(ctx);
 }
 
 function render(ctx) {
@@ -2008,6 +2156,7 @@ function init() {
   resizeCanvas(canvas, ctx);
   window.addEventListener("resize", () => resizeCanvas(canvas, ctx));
 
+  loadProgression();
   initEnvironment();
   initInput(canvas);
   initMenu();
