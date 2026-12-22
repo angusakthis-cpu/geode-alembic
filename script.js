@@ -1405,6 +1405,142 @@ function renderFlaskSystem(ctx) {
 }
 
 // ============================================================================
+// 4F. RESONANT CRYSTAL SHARD HAZARD SYSTEM (LEVEL 2+)
+// ============================================================================
+const HAZARD_STATES = Object.freeze({
+  DORMANT: "DORMANT",
+  WARNING: "WARNING",
+  ACTIVE: "ACTIVE",
+  RECOVERY: "RECOVERY",
+});
+
+const LEVEL_HAZARDS = Object.freeze({
+  1: [],
+  2: [
+    { id: "h2-1", x: 470, y: 270, radius: 26, phase: 0.0 },
+    { id: "h2-2", x: 640, y: 390, radius: 26, phase: 1.7 },
+    { id: "h2-3", x: 345, y: 420, radius: 24, phase: 3.1 },
+  ],
+});
+
+const hazardSystem = {
+  shards: [],
+};
+
+function createResonantShard(cfg) {
+  return {
+    id: cfg.id,
+    x: cfg.x,
+    y: cfg.y,
+    radius: cfg.radius,
+    cycleTime: 5.0,
+    timer: cfg.phase % 5.0,
+    state: HAZARD_STATES.DORMANT,
+    hitFlash: 0,
+  };
+}
+
+function initHazardSystem(levelId) {
+  const hasHazards = state.activeLevelConfig ? state.activeLevelConfig.hasHazards : false;
+  const layout = hasHazards ? LEVEL_HAZARDS[levelId] || [] : [];
+  hazardSystem.shards = layout.map(createResonantShard);
+}
+
+function updateHazardSystem(dt) {
+  if (hazardSystem.shards.length === 0) {
+    return;
+  }
+
+  for (const shard of hazardSystem.shards) {
+    shard.timer = (shard.timer + dt) % shard.cycleTime;
+    if (shard.hitFlash > 0) {
+      shard.hitFlash = Math.max(0, shard.hitFlash - dt * 3.5);
+    }
+
+    if (shard.timer < 2.0) {
+      shard.state = HAZARD_STATES.DORMANT;
+    } else if (shard.timer < 3.2) {
+      shard.state = HAZARD_STATES.WARNING;
+    } else if (shard.timer < 4.5) {
+      shard.state = HAZARD_STATES.ACTIVE;
+    } else {
+      shard.state = HAZARD_STATES.RECOVERY;
+    }
+
+    if (shard.state === HAZARD_STATES.ACTIVE) {
+      for (const p of vaporSystem.particles) {
+        if (collision.circleIntersects(p, shard)) {
+          shard.hitFlash = 1;
+          spawnImpactSparks(p.x, p.y, "#e879f9");
+          resetVaporParticle(p, false);
+        }
+      }
+    }
+  }
+}
+
+function renderHazardSystem(ctx) {
+  if (hazardSystem.shards.length === 0) {
+    return;
+  }
+
+  for (const shard of hazardSystem.shards) {
+    ctx.save();
+
+    // Cyan warning indicator ring
+    if (shard.state === HAZARD_STATES.WARNING) {
+      const warnPulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 14);
+      ctx.strokeStyle = `rgba(34, 211, 238, ${0.45 + warnPulse * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(shard.x, shard.y, shard.radius + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Active magenta/violet energy wave
+    if (shard.state === HAZARD_STATES.ACTIVE) {
+      const wave = (state.elapsedTime * 2) % 1;
+      ctx.strokeStyle = `rgba(232, 121, 249, ${1 - wave})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(shard.x, shard.y, shard.radius + wave * 18, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Crystal shard diamond body
+    const r = shard.radius * 0.72;
+    ctx.fillStyle =
+      shard.state === HAZARD_STATES.ACTIVE
+        ? "#c026d3"
+        : shard.state === HAZARD_STATES.WARNING
+        ? "#7e22ce"
+        : "rgba(88, 28, 135, 0.55)";
+    ctx.beginPath();
+    ctx.moveTo(shard.x, shard.y - r);
+    ctx.lineTo(shard.x + r * 0.75, shard.y);
+    ctx.lineTo(shard.x, shard.y + r);
+    ctx.lineTo(shard.x - r * 0.75, shard.y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle =
+      shard.hitFlash > 0.1
+        ? "#ffffff"
+        : shard.state === HAZARD_STATES.ACTIVE
+        ? "#f0abfc"
+        : shard.state === HAZARD_STATES.WARNING
+        ? "#22d3ee"
+        : "#a855f7";
+    ctx.lineWidth = 1.6 + shard.hitFlash * 1.4;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+// ============================================================================
 // 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
@@ -1425,6 +1561,7 @@ function update(dt) {
       updateBumperSystem(dt);
       updateAlembicSystem(dt);
       updateFlaskSystem(dt);
+      updateHazardSystem(dt);
       break;
     case GAME_STATES.PAUSED:
     case GAME_STATES.GAME_OVER:
@@ -1532,6 +1669,7 @@ function loadLevel(levelId) {
   initBumperSystem(levelConfig.id);
   initAlembicSystem(levelConfig.id);
   initFlaskSystem(levelConfig.id);
+  initHazardSystem(levelConfig.id);
 
   const hudLabel = document.getElementById("hud-level-label");
   if (hudLabel) {
@@ -1628,6 +1766,7 @@ function renderGameplayLayer(ctx) {
   renderBumperSystem(ctx);
   renderAlembicSystem(ctx);
   renderFlaskSystem(ctx);
+  renderHazardSystem(ctx);
 }
 
 function render(ctx) {
