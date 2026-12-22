@@ -892,6 +892,7 @@ function resolveBumperCollisions() {
         if (p.bounces === 1) {
           awardPoints(15, p.x, p.y - 10, "+15 ROUTE", "#67e8f9");
         }
+        playTone("bumper", 520 + Math.random() * 140, 0.12, "triangle", 0.12, 55);
         spawnImpactSparks(p.x - wnx * p.radius, p.y - wny * p.radius, b.palette.edge);
       }
     }
@@ -1191,6 +1192,7 @@ function updateAlembicSystem(dt) {
 
         if (node.progress >= node.target) {
           node.state = NODE_STATES.COMPLETE;
+          playTone("nodeComplete", 660, 0.28, "sine", 0.18, 120);
           awardObjective(`node:${node.id}`, 250, node.x, node.y - 24, "+250 NODE");
           if (node.nextNodeId) {
             const nextNode = alembicSystem.nodes.find((n) => n.id === node.nextNodeId);
@@ -1405,6 +1407,7 @@ function collectElixirForNode(nodeId, particle) {
   // Prevent collection when overheated
   if (flask.overheated) {
     flask.flash = 0.8;
+    playTone("overheat", 180, 0.2, "sawtooth", 0.1, 250);
     spawnImpactSparks(flask.x, flask.y - flask.height * 0.4, "#ef4444");
     return false;
   }
@@ -1428,6 +1431,7 @@ function collectElixirForNode(nodeId, particle) {
   const tempBonus = flask.tempState === "SAFE" ? 25 : 0;
   const basePoints = Math.round(100 * (purity / 100)) + tempBonus;
   awardPoints(basePoints, flask.x, flask.y - 36, `+${basePoints} ELIXIR`, flask.elixirColor);
+  playTone("collect", 784, 0.16, "sine", 0.14, 70);
   spawnImpactSparks(flask.x, flask.y - flask.height * 0.35, flask.elixirColor);
   return true;
 }
@@ -1447,6 +1451,13 @@ function updateFlaskSystem(dt) {
       flask.overheated = false;
     }
     flask.tempState = getTempState(flask.temperature);
+    if (flask.tempState !== "SAFE" && Math.random() < dt * 2.5) {
+      spawnImpactSparks(
+        flask.x + (Math.random() - 0.5) * 18,
+        flask.y - flask.height * 0.5,
+        getTempColor(flask.tempState)
+      );
+    }
 
     if (peakFlask && flask.temperature > peakFlask.temperature) {
       peakFlask = flask;
@@ -1794,6 +1805,87 @@ function renderScoreSystem(ctx) {
 }
 
 // ============================================================================
+// 4H. WEB AUDIO & AMBIENT SOUND SYSTEM
+// ============================================================================
+const audioSystem = {
+  ctx: null,
+  masterGain: null,
+  ambientOsc: null,
+  volume: 0.7,
+  lastPlayed: {},
+};
+
+function ensureAudioContext() {
+  if (!audioSystem.ctx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      return null;
+    }
+    audioSystem.ctx = new AudioCtx();
+    audioSystem.masterGain = audioSystem.ctx.createGain();
+    audioSystem.masterGain.gain.value = state.soundEnabled ? audioSystem.volume : 0;
+    audioSystem.masterGain.connect(audioSystem.ctx.destination);
+  }
+  if (audioSystem.ctx.state === "suspended") {
+    audioSystem.ctx.resume().catch(() => {});
+  }
+  return audioSystem.ctx;
+}
+
+function setMasterVolume(normalized) {
+  audioSystem.volume = collision.clamp(normalized, 0, 1);
+  if (audioSystem.masterGain && audioSystem.ctx) {
+    audioSystem.masterGain.gain.setTargetAtTime(
+      state.soundEnabled ? audioSystem.volume : 0,
+      audioSystem.ctx.currentTime,
+      0.02
+    );
+  }
+}
+
+function startAmbientAudio() {
+  const ctx = ensureAudioContext();
+  if (!ctx || audioSystem.ambientOsc) {
+    return;
+  }
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = 65.41; // Deep C2 cave drone
+  gain.gain.value = 0.06;
+  osc.connect(gain);
+  gain.connect(audioSystem.masterGain);
+  osc.start();
+  audioSystem.ambientOsc = osc;
+}
+
+function playTone(key, freq, duration, type = "sine", gainVal = 0.14, cooldownMs = 65) {
+  if (!state.soundEnabled) {
+    return;
+  }
+  const nowMs = performance.now();
+  if (audioSystem.lastPlayed[key] && nowMs - audioSystem.lastPlayed[key] < cooldownMs) {
+    return;
+  }
+  audioSystem.lastPlayed[key] = nowMs;
+
+  const ctx = ensureAudioContext();
+  if (!ctx || !audioSystem.masterGain) {
+    return;
+  }
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, ctx.currentTime);
+  gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioSystem.masterGain);
+  osc.start();
+  osc.stop(ctx.currentTime + duration);
+}
+
+// ============================================================================
 // 5. UPDATE LOGIC
 // ============================================================================
 function update(dt) {
@@ -1921,6 +2013,7 @@ function handleGameOver(reason) {
 }
 
 function handleLevelComplete() {
+  playTone("levelComplete", 880, 0.45, "triangle", 0.2, 300);
   awardObjective(
     `level:${state.selectedLevel}:complete`,
     500,
@@ -2011,12 +2104,14 @@ function loadLevel(levelId) {
 }
 
 function startGame(levelId) {
+  startAmbientAudio();
   loadLevel(levelId);
   setGameState(GAME_STATES.PLAYING);
 }
 
 function toggleSound() {
   state.soundEnabled = !state.soundEnabled;
+  setMasterVolume(audioSystem.volume);
   const soundBtn = document.getElementById("btn-sound-toggle");
   if (soundBtn) {
     soundBtn.textContent = `SOUND: ${state.soundEnabled ? "ON" : "OFF"}`;
@@ -2053,6 +2148,7 @@ function initMenu() {
   const btnHowTo = document.getElementById("btn-howto");
   const btnSettings = document.getElementById("btn-settings");
   const btnSound = document.getElementById("btn-sound-toggle");
+  const volumeSlider = document.getElementById("volume-slider");
   const btnHudMenu = document.getElementById("btn-hud-menu");
   const btnNextLevel = document.getElementById("btn-next-level");
   const btnRestartLevel = document.getElementById("btn-restart-level");
@@ -2075,6 +2171,11 @@ function initMenu() {
   }
   if (btnSound) {
     btnSound.addEventListener("click", toggleSound);
+  }
+  if (volumeSlider) {
+    volumeSlider.addEventListener("input", (e) => {
+      setMasterVolume(Number(e.target.value) / 100);
+    });
   }
   if (btnHudMenu) {
     btnHudMenu.addEventListener("click", () => setGameState(GAME_STATES.TITLE));
