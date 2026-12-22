@@ -963,6 +963,7 @@ const LEVEL_NODES = Object.freeze({
 
 const alembicSystem = {
   nodes: [],
+  transfers: [],
   levelComplete: false,
 };
 
@@ -977,6 +978,7 @@ function createAlembicNode(cfg) {
     progress: 0,
     liquidColor: cfg.liquidColor,
     state: cfg.initialState,
+    dependsOn: cfg.dependsOn || [],
     nextNodeId: cfg.nextNodeId,
     flash: 0,
     entryY: cfg.y - cfg.radius - 6,
@@ -987,13 +989,50 @@ function createAlembicNode(cfg) {
 function initAlembicSystem(levelId) {
   const layout = LEVEL_NODES[levelId] || LEVEL_NODES[1];
   alembicSystem.nodes = layout.map(createAlembicNode);
+  alembicSystem.transfers = [];
   alembicSystem.levelComplete = false;
+}
+
+function areDependenciesMet(node) {
+  if (!node.dependsOn || node.dependsOn.length === 0) {
+    return true;
+  }
+  return node.dependsOn.every((depId) => {
+    const dep = alembicSystem.nodes.find((n) => n.id === depId);
+    return dep && dep.state === NODE_STATES.COMPLETE;
+  });
+}
+
+function spawnNodeTransfer(fromNode, toNode) {
+  alembicSystem.transfers.push({
+    fromX: fromNode.x,
+    fromY: fromNode.y,
+    toX: toNode.x,
+    toY: toNode.y,
+    progress: 0,
+    color: fromNode.liquidColor,
+    targetNodeId: toNode.id,
+  });
 }
 
 function updateAlembicSystem(dt) {
   for (const node of alembicSystem.nodes) {
     if (node.flash > 0) {
       node.flash = Math.max(0, node.flash - dt * 3);
+    }
+  }
+
+  // Update node-to-node vapor transfer pulses
+  for (let i = alembicSystem.transfers.length - 1; i >= 0; i -= 1) {
+    const tr = alembicSystem.transfers[i];
+    tr.progress += dt * 1.8;
+    if (tr.progress >= 1) {
+      const target = alembicSystem.nodes.find((n) => n.id === tr.targetNodeId);
+      if (target && target.state === NODE_STATES.LOCKED && areDependenciesMet(target)) {
+        target.state = NODE_STATES.ACTIVE;
+        target.flash = 1;
+      }
+      alembicSystem.transfers.splice(i, 1);
     }
   }
 
@@ -1004,7 +1043,7 @@ function updateAlembicSystem(dt) {
     }
 
     for (const node of alembicSystem.nodes) {
-      if (node.state !== NODE_STATES.ACTIVE) {
+      if (node.state !== NODE_STATES.ACTIVE || !areDependenciesMet(node)) {
         continue;
       }
 
@@ -1020,8 +1059,7 @@ function updateAlembicSystem(dt) {
           if (node.nextNodeId) {
             const nextNode = alembicSystem.nodes.find((n) => n.id === node.nextNodeId);
             if (nextNode && nextNode.state === NODE_STATES.LOCKED) {
-              nextNode.state = NODE_STATES.ACTIVE;
-              nextNode.flash = 1;
+              spawnNodeTransfer(node, nextNode);
             }
           }
           alembicSystem.levelComplete = alembicSystem.nodes.every(
@@ -1058,6 +1096,19 @@ function renderAlembicSystem(ctx) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  ctx.restore();
+
+  // Render animated node-to-node vapor transfer pulses
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const tr of alembicSystem.transfers) {
+    const x = tr.fromX + (tr.toX - tr.fromX) * tr.progress;
+    const y = tr.fromY + (tr.toY - tr.fromY) * tr.progress;
+    ctx.fillStyle = tr.color;
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
   // Draw each glass alembic chamber
